@@ -9,6 +9,7 @@ const LIGHTHOUSE = "lighthouse@13.9.1"
 const PORT = 4490
 const RUNS = 3
 const site = process.env.SITE ?? `http://localhost:${PORT}`
+const start = new URL("/robots.txt", site).href
 const CATEGORIES = { performance: "Performance", accessibility: "Accessibility", "best-practices": "Best practices", seo: "SEO" }
 const PROFILES = [
   { name: "Phone", flags: "", performance: 85 },
@@ -18,7 +19,7 @@ const PROFILES = [
 const median = (values) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
 
 async function measure(flags, output, attempts = 2) {
-  const command = `npx --yes ${LIGHTHOUSE} "${site}" ${flags} --quiet --output=json --output-path=${output} --chrome-flags=--headless=new`
+  const command = `npx --yes ${LIGHTHOUSE} "${site}" --blank-page=${start} ${flags} --quiet --output=json --output-path=${output} --chrome-flags=--headless=new`
   const [code] = await once(spawn(command, { cwd: folder, stdio: "inherit", shell: true }), "close")
   if (code && attempts > 1) {
     return measure(flags, output, attempts - 1)
