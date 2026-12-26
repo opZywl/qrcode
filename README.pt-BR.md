@@ -123,7 +123,7 @@ No SVG, o código e a moldura são vetores. O logo e a foto entram como imagem, 
 ### Um aplicativo, se você quiser
 - **Funciona sem internet.** Depois do seu primeiro código, o navegador guarda uma cópia do site. Sem sinal, ele ainda abre, gera códigos, baixa e lê fotos.
 - **Instala no celular e no computador.** Use o botão **Instalar**, em **Sobre**, ou o menu do navegador. No Android, segure o ícone para ir direto ao leitor, ao Pix ou ao Wi-Fi.
-- **Lê o que você compartilha com ele.** No Android, mande uma imagem do WhatsApp ou da galeria pelo botão **Compartilhar**, e ela já abre lida. A imagem não sai do celular.
+- **Lê o que você compartilha com ele.** No Android, mande uma imagem do WhatsApp ou da galeria pelo botão **Compartilhar**, e ela já abre lida. Se mandar várias, ele para na primeira que tiver um código. A leitura acontece no próprio celular.
 
 ### O que vai dentro
 | Tipo | Formato | O que o site confere |

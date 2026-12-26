@@ -1,15 +1,16 @@
 const SHARED = "/recebido"
 
-export async function takeShared(): Promise<File | string | null> {
+const typeOf = (response: Response) => response.headers.get("Content-Type") ?? ""
+
+export async function takeShared(): Promise<File[] | string> {
   if (typeof caches === "undefined") {
-    return null
+    return []
   }
-  const cache = await caches.open(SHARED)
-  const saved = await cache.match(SHARED)
-  if (!saved) {
-    return null
+  try {
+    const saved = await (await caches.open(SHARED)).matchAll()
+    const text = saved.find((response) => typeOf(response).startsWith("text/"))
+    return await (text ? text.text() : Promise.all(saved.map(async (response) => new File([await response.blob()], "imagem", { type: typeOf(response) }))))
+  } finally {
+    await caches.delete(SHARED).catch(() => false)
   }
-  await cache.delete(SHARED)
-  const type = saved.headers.get("Content-Type") ?? ""
-  return type.startsWith("text/") ? saved.text() : new File([await saved.blob()], "imagem", { type })
 }

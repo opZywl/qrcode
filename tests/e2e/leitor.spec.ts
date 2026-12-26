@@ -124,6 +124,23 @@ test("cola a imagem com Ctrl+V", async ({ gerador, page }) => {
   await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK)
 })
 
+test("de várias imagens soltas na janela, lê a que tem um código", async ({ gerador, page }) => {
+  const janela = await gerador.janela("Escanear")
+  await gerador.aba("Imagem")
+  const vazia = await sharp({ create: { width: 600, height: 400, channels: 3, background: "#777" } }).png().toBuffer()
+  const imagens = [vazia, await qrPng(LINK)].map((imagem) => imagem.toString("base64"))
+  const dataTransfer = await page.evaluateHandle((imagens) => {
+    const arquivos = new DataTransfer()
+    for (const imagem of imagens) {
+      const bytes = Uint8Array.from(atob(imagem), (char) => char.charCodeAt(0))
+      arquivos.items.add(new File([bytes], "foto.png", { type: "image/png" }))
+    }
+    return arquivos
+  }, imagens)
+  await janela.getByRole("tablist").dispatchEvent("drop", { dataTransfer })
+  await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK)
+})
+
 test("lê pela câmera, não repete o mesmo código e guarda a leitura", async ({ gerador }) => {
   const janela = await gerador.janela("Escanear")
   const usar = janela.getByRole("button", { name: "Usar a câmera" })

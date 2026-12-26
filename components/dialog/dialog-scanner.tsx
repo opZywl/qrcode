@@ -24,7 +24,7 @@ interface DialogScannerProps {
   aba: ScannerTab
   onAbaChange: (aba: ScannerTab) => void
   onUsarConteudo: (texto: string) => void
-  imagem: File | null
+  imagens: File[]
 }
 
 interface ScannerBodyProps extends DialogScannerProps {
@@ -46,7 +46,7 @@ function ScannerBody({
   aba,
   onAbaChange,
   onUsarConteudo,
-  imagem,
+  imagens,
   camera,
   onCameraChange,
   soundOn,
@@ -74,24 +74,24 @@ function ScannerBody({
 
   const reader = useQrReader()
   const image = useImageReader(aberto, reader, register)
-  const { readFile } = image
+  const { readFiles } = image
 
-  const receiveFile = useCallback(
-    (file: File) => {
+  const receiveFiles = useCallback(
+    (files: File[]) => {
       prepare()
       onAbaChange("image")
-      void readFile(file)
+      void readFiles(files)
     },
-    [onAbaChange, prepare, readFile],
+    [onAbaChange, prepare, readFiles],
   )
 
-  const receiveShared = useEffectEvent(receiveFile)
+  const receiveShared = useEffectEvent(receiveFiles)
 
   useEffect(() => {
-    if (imagem) {
-      receiveShared(imagem)
+    if (imagens.length > 0) {
+      receiveShared(imagens)
     }
-  }, [imagem])
+  }, [imagens])
 
   useEffect(() => {
     if (!aberto) {
@@ -101,12 +101,12 @@ function ScannerBody({
       const file = Array.from(event.clipboardData?.files ?? []).find((item) => item.type.startsWith("image/"))
       if (file) {
         event.preventDefault()
-        receiveFile(file)
+        receiveFiles([file])
       }
     }
     document.addEventListener("paste", onPaste)
     return () => document.removeEventListener("paste", onPaste)
-  }, [aberto, receiveFile])
+  }, [aberto, receiveFiles])
 
   const changeTab = (value: string) => {
     setReadAnother(false)
@@ -167,9 +167,9 @@ function ScannerBody({
           if (hasFiles(event)) {
             event.preventDefault()
             setDragOver(false)
-            const file = event.dataTransfer.files[0]
-            if (file) {
-              receiveFile(file)
+            const files = Array.from(event.dataTransfer.files)
+            if (files.length > 0) {
+              receiveFiles(files)
             }
           }
         }}
@@ -219,7 +219,7 @@ function ScannerBody({
           </TabsContent>
 
           <TabsContent value="image">
-            <ImagePanel state={image.state} dragOver={dragOver} onFile={receiveFile}>
+            <ImagePanel state={image.state} dragOver={dragOver} onFile={(file) => receiveFiles([file])}>
               {image.state.status === "found" && (
                 <ScanResult key={image.state.url} read={image.state.read} onUse={sendText} onAgain={image.reset} />
               )}

@@ -123,7 +123,7 @@ The code and the frame are vectors in the SVG. A logo or a photo goes in as an i
 ### An app, if you want one
 - **Works without internet.** After your first code, the browser keeps a copy of the site. With no signal, it still opens, makes codes, downloads them and reads photos.
 - **Installs on the phone and on the computer.** Use the **Install** button in **About**, or the browser menu. On Android, hold the icon to go straight to the scanner, Pix or Wi-Fi.
-- **Reads what you share with it.** On Android, send it an image from WhatsApp or from the gallery with the **Share** button, and it opens already read. The image stays on the phone.
+- **Reads what you share with it.** On Android, send it an image from WhatsApp or from the gallery with the **Share** button, and it opens already read. Send several, and it stops at the first one with a code. The reading happens on the phone itself.
 
 ### What goes inside
 | Type | Format | What the site checks |

@@ -72,7 +72,7 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
   const about = useLazyPanel(loadAbout)
   const reset = useLazyPanel(loadReset)
   const [aba, setAba] = useState<ScannerTab>("camera")
-  const [imagemRecebida, setImagemRecebida] = useState<File | null>(null)
+  const [imagensRecebidas, setImagensRecebidas] = useState<File[]>([])
   const [tipoReset, setTipoReset] = useState<ResetDialogKind>("content")
   const formRef = useRef<HTMLFormElement>(null)
   const outputRef = useRef<HTMLDivElement>(null)
@@ -111,10 +111,10 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
   useLaunch({
     onTipo: studio.abrirTipo,
     onTexto: usarLeitura,
-    onLeitor: (imagem) => {
-      if (imagem) {
+    onLeitor: (imagens) => {
+      if (imagens.length > 0) {
         setAba("image")
-        setImagemRecebida(imagem)
+        setImagensRecebidas(imagens)
       }
       void scanner.abrir()
     },
@@ -123,7 +123,7 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
   const mudarLeitor = (aberto: boolean) => {
     scanner.setAberto(aberto)
     if (!aberto) {
-      setImagemRecebida(null)
+      setImagensRecebidas([])
     }
   }
 
@@ -248,7 +248,7 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
             aba={aba}
             onAbaChange={setAba}
             onUsarConteudo={usarLeitura}
-            imagem={imagemRecebida}
+            imagens={imagensRecebidas}
           />
         </PanelBoundary>
       ) : null}

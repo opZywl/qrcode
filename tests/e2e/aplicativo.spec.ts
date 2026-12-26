@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test"
+import sharp from "sharp"
 import { expect, test } from "./base"
 import { qrPng } from "./preparo"
 
@@ -20,23 +21,25 @@ async function comoAplicativo(page: Page) {
   })
 }
 
-function compartilhar(page: Page, { texto, imagem }: { texto?: string; imagem?: Buffer }) {
+function compartilhar(page: Page, { texto, imagens = [] }: { texto?: string; imagens?: Buffer[] }) {
   return page.evaluate(
-    ({ texto, imagem }) => {
+    ({ texto, imagens }) => {
       const form = Object.assign(document.createElement("form"), { method: "post", action: "/compartilhar", enctype: "multipart/form-data" })
       if (texto) {
         form.append(Object.assign(document.createElement("input"), { name: "texto", value: texto }))
       }
-      if (imagem) {
-        const bytes = Uint8Array.from(atob(imagem), (char) => char.charCodeAt(0))
+      if (imagens.length > 0) {
         const arquivos = new DataTransfer()
-        arquivos.items.add(new File([bytes], "conversa.png", { type: "image/png" }))
-        form.append(Object.assign(document.createElement("input"), { type: "file", name: "imagem", files: arquivos.files }))
+        for (const imagem of imagens) {
+          const bytes = Uint8Array.from(atob(imagem), (char) => char.charCodeAt(0))
+          arquivos.items.add(new File([bytes], "conversa.png", { type: "image/png" }))
+        }
+        form.append(Object.assign(document.createElement("input"), { type: "file", name: "imagem", multiple: true, files: arquivos.files }))
       }
       document.body.append(form)
       form.submit()
     },
-    { texto, imagem: imagem?.toString("base64") },
+    { texto, imagens: imagens.map((imagem) => imagem.toString("base64")) },
   )
 }
 
@@ -95,7 +98,7 @@ test("imagem compartilhada com o aplicativo abre no leitor", async ({ gerador, p
   await gerador.gerar()
   await copiaGuardada(page)
   await comoAplicativo(page)
-  await compartilhar(page, { imagem: await qrPng(LINK) })
+  await compartilhar(page, { imagens: [await qrPng(LINK)] })
   const leitor = page.getByRole("dialog")
   await expect(leitor.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK)
   await expect(page).toHaveURL(/\/$/)
@@ -104,6 +107,17 @@ test("imagem compartilhada com o aplicativo abre no leitor", async ({ gerador, p
   await expect(leitor).toBeHidden()
   await gerador.janela("Escanear")
   await expect(leitor.getByRole("link", { name: "Abrir" })).toBeHidden()
+})
+
+test("de várias imagens compartilhadas, abre a primeira que tem um código", async ({ gerador, page }) => {
+  await gerador.campo("inputUrl").fill("primeiro código")
+  await gerador.gerar()
+  await copiaGuardada(page)
+  await comoAplicativo(page)
+  const vazia = await sharp({ create: { width: 600, height: 400, channels: 3, background: "#777" } }).png().toBuffer()
+  await compartilhar(page, { imagens: [vazia, await qrPng(LINK), await qrPng("outro código")] })
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK)
+  expect(await page.evaluate(async () => (await caches.keys()).includes("/recebido"))).toBe(false)
 })
 
 test("texto compartilhado abre no formulário certo", async ({ gerador, page }) => {

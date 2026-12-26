@@ -5,6 +5,7 @@ const STATIC = "/_next/static/"
 const SLOW_NETWORK_MS = self.location.hostname === "localhost" ? 60000 : 4000
 const SHARE = "/compartilhar"
 const SHARED = "/recebido"
+const SHARED_LIMIT = 10
 
 async function fetchHome() {
   const response = await fetch(HOME, { cache: "reload" })
@@ -85,21 +86,25 @@ async function openFile(request, pathname) {
   return saved ? new Response(saved.body, saved) : (online ?? fetch(request))
 }
 
-async function keepShared(content, type) {
+async function keepShared(items) {
+  await caches.delete(SHARED)
   const cache = await caches.open(SHARED)
-  await cache.put(SHARED, new Response(content, { headers: { "Content-Type": type } }))
+  for (const [index, item] of items.entries()) {
+    const type = item instanceof File ? item.type : "text/plain;charset=utf-8"
+    await cache.put(`${SHARED}/${index}`, new Response(item, { headers: { "Content-Type": type } }))
+  }
 }
 
 async function receiveShare(request) {
   const form = await request.formData()
-  const image = form.get("imagem")
-  if (image instanceof File && image.size > 0) {
-    await keepShared(image, image.type)
+  const images = form.getAll("imagem").filter((item) => item instanceof File && item.size > 0)
+  if (images.length > 0) {
+    await keepShared(images.slice(0, SHARED_LIMIT))
     return Response.redirect(`${HOME}?abrir=leitor&recebido=imagem`, 303)
   }
   const text = ["link", "texto", "titulo"].map((name) => form.get(name)).find((value) => typeof value === "string" && value.trim())
   if (text) {
-    await keepShared(text.trim(), "text/plain;charset=utf-8")
+    await keepShared([text.trim()])
     return Response.redirect(`${HOME}?recebido=texto`, 303)
   }
   return Response.redirect(HOME, 303)

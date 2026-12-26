@@ -218,32 +218,39 @@ describe("cópia para usar sem internet", () => {
 })
 
 describe("compartilhar com o aplicativo", () => {
-  const share = async (fields: Record<string, string | File>) => {
+  const photos = (name: string, total = 1) => Array.from({ length: total }, (_, index) => new File([`${name} ${index}`], "foto.png", { type: "image/png" }))
+  const share = async (fields: Record<string, string | File[]>) => {
     const body = new FormData()
-    Object.entries(fields).forEach(([name, value]) => body.set(name, value))
+    Object.entries(fields).forEach(([name, value]) => [value].flat().forEach((item) => body.append(name, item)))
     vi.spyOn(Response, "redirect").mockImplementation((url, status) => new Response(null, { status, headers: { Location: String(url) } }))
     const answer = await start("1", []).ask("/compartilhar", { method: "POST", mode: "navigate", body })
-    return { answer, saved: await (await stores.open("/recebido")).match("/recebido") }
+    const saved = [...(await stores.open("/recebido")).items.values()]
+    return { answer, saved, texts: await Promise.all(saved.map((item) => item.clone().text())) }
   }
 
   it("guarda a imagem no aparelho e abre o leitor", async () => {
-    const { answer, saved } = await share({ imagem: new File(["foto"], "foto.png", { type: "image/png" }), texto: "legenda" })
+    const { answer, saved, texts } = await share({ imagem: photos("foto"), texto: "legenda" })
     expect(answer?.status).toBe(303)
     expect(answer?.headers.get("Location")).toBe("/?abrir=leitor&recebido=imagem")
-    expect(saved?.headers.get("Content-Type")).toBe("image/png")
-    expect(await saved?.text()).toBe("foto")
+    expect(saved[0].headers.get("Content-Type")).toBe("image/png")
+    expect(texts).toEqual(["foto 0"])
     expect(network).not.toHaveBeenCalled()
   })
 
+  it("guarda até dez imagens, na ordem em que vieram, no lugar das que sobraram", async () => {
+    expect((await share({ imagem: photos("velha", 12) })).texts).toEqual(Array.from({ length: 10 }, (_, index) => `velha ${index}`))
+    expect((await share({ imagem: photos("nova", 2) })).texts).toEqual(["nova 0", "nova 1"])
+  })
+
   it("prefere o link ao texto e ao título", async () => {
-    const { answer, saved } = await share({ titulo: "Título", texto: "Texto", link: "https://lucas-lima.xyz" })
+    const { answer, texts } = await share({ titulo: "Título", texto: "Texto", link: "https://lucas-lima.xyz" })
     expect(answer?.headers.get("Location")).toBe("/?recebido=texto")
-    expect(await saved?.text()).toBe("https://lucas-lima.xyz")
+    expect(texts).toEqual(["https://lucas-lima.xyz"])
   })
 
   it("abre o leitor vazio quando não há espaço para guardar a imagem", async () => {
     vi.spyOn(FakeCache.prototype, "put").mockRejectedValueOnce(new DOMException("cheio", "QuotaExceededError"))
-    const { answer } = await share({ imagem: new File(["foto"], "foto.png", { type: "image/png" }) })
+    const { answer } = await share({ imagem: photos("foto") })
     expect(answer?.headers.get("Location")).toBe("/?abrir=leitor")
   })
 
@@ -257,6 +264,6 @@ describe("compartilhar com o aplicativo", () => {
   it("volta para a página inicial se não veio nada", async () => {
     const { answer, saved } = await share({ texto: "  " })
     expect(answer?.headers.get("Location")).toBe("/")
-    expect(saved).toBeUndefined()
+    expect(saved).toEqual([])
   })
 })

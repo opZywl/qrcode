@@ -56,15 +56,12 @@ export function useImageReader(aberto: boolean, reader: QrReader, onRead: (read:
     setState({ status: "idle" })
   }, [queue, reader, releaseUrl])
 
-  const readFile = useCallback(
-    async (file: File) => {
-      const isCancelled = queue.start()
-      reader.cancel()
+  const readOne = useCallback(
+    async (file: File, isCancelled: () => boolean): Promise<ImageState | null> => {
       releaseUrl()
       const problem = checkScanFile(file)
       if (problem) {
-        setState({ status: "failed", reason: problem })
-        return
+        return { status: "failed", reason: problem }
       }
 
       const url = URL.createObjectURL(file)
@@ -75,23 +72,43 @@ export function useImageReader(aberto: boolean, reader: QrReader, onRead: (read:
         const readDrawn = async () => reader.read({ kind: "photo", image: await drawnPhoto(url) }, PHOTO_LIMIT_MS)
         const read = await (HAS_OFFSCREEN_CANVAS ? reader.read({ kind: "photo", image: file }, PHOTO_LIMIT_MS).catch(readDrawn) : readDrawn())
         if (isCancelled()) {
-          return
+          return null
         }
-        if (read) {
-          setState({ status: "found", url, read })
-          onRead(read)
-        } else {
-          setState({ status: "notFound", url })
-        }
+        return read ? { status: "found", url, read } : { status: "notFound", url }
       } catch (error) {
-        if (!isCancelled()) {
-          releaseUrl()
-          setState({ status: "failed", reason: error instanceof ReaderUnavailableError ? "reader" : "open" })
+        if (isCancelled()) {
+          return null
         }
+        releaseUrl()
+        return { status: "failed", reason: error instanceof ReaderUnavailableError ? "reader" : "open" }
       }
     },
-    [onRead, queue, reader, releaseUrl],
+    [reader, releaseUrl],
   )
 
-  return { state, readFile, reset }
+  const readFiles = useCallback(
+    async (files: File[]) => {
+      const isCancelled = queue.start()
+      reader.cancel()
+      let result: ImageState | null = null
+      for (const file of files) {
+        result = await readOne(file, isCancelled)
+        if (!result) {
+          return
+        }
+        if (result.status === "found" || (result.status === "failed" && result.reason === "reader")) {
+          break
+        }
+      }
+      if (result) {
+        setState(result)
+      }
+      if (result?.status === "found") {
+        onRead(result.read)
+      }
+    },
+    [onRead, queue, readOne, reader],
+  )
+
+  return { state, readFiles, reset }
 }

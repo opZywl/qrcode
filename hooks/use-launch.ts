@@ -6,7 +6,7 @@ import { takeShared } from "@/lib/shared-item"
 
 interface LaunchActions {
   onTipo: (tipo: TipoConteudoQR) => void
-  onLeitor: (imagem: File | null) => void
+  onLeitor: (imagens: File[]) => void
   onTexto: (texto: string) => void
 }
 
@@ -20,14 +20,14 @@ export function useLaunch({ onTipo, onLeitor, onTexto }: LaunchActions) {
     if (tipo) {
       onTipo(tipo)
     }
-    const item = recebido ? await takeShared().catch(() => null) : null
+    const itens = recebido ? await takeShared().catch(() => []) : []
     if (!runsAsApp()) {
       return
     }
-    if (typeof item === "string") {
-      onTexto(item)
+    if (typeof itens === "string") {
+      onTexto(itens)
     } else if (leitor) {
-      onLeitor(item)
+      onLeitor(itens)
     }
   })
 
