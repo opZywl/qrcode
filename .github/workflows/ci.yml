@@ -148,10 +148,7 @@ jobs:
         uses: $/.github/actions/preparar
 
       - name: Get the site
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: site
-          path: .next
+        uses: $/.github/actions/baixar-site
 
       - name: Install the browser
         env:
@@ -191,10 +188,7 @@ jobs:
         uses: $/.github/actions/preparar
 
       - name: Get the site
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: site
-          path: .next
+        uses: $/.github/actions/baixar-site
 
       - name: Measure on a phone and on a computer
         run: npm run lighthouse
