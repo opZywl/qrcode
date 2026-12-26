@@ -1,10 +1,9 @@
 import { mkdir, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import path from "node:path"
 import sharp from "sharp"
 import { qrPixels } from "../../lib/qr/test-pixels"
 
-const FOLDER = path.join(tmpdir(), "qrcode-e2e")
+const FOLDER = path.resolve(import.meta.dirname, "../../node_modules/.cache/qrcode-e2e")
 
 export const CAMERA_FILE = path.join(FOLDER, "camera.mjpeg")
 export const CAMERA_TEXT = "https://lucas-lima.xyz/camera"

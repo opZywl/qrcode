@@ -26,7 +26,7 @@ const headings = (text: string) => [...text.matchAll(/^(#{1,6}) (.+)$/gm)].map((
 
 function anchor(title: string): string {
   return title
-    .replace(/<[^>]+>|[`*]/g, "")
+    .replace(/[`*]/g, "")
     .trim()
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\p{M} _-]/gu, "")
