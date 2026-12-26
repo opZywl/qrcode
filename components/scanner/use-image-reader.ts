@@ -15,6 +15,8 @@ export type ImageState =
 
 const FALLBACK_SIDE = 1000
 
+const endsSearch = (state: ImageState) => state.status === "found" || (state.status === "failed" && state.reason === "reader")
+
 async function drawnPhoto(url: string): Promise<ReaderImage> {
   const image = new Image()
   image.src = url
@@ -90,21 +92,23 @@ export function useImageReader(aberto: boolean, reader: QrReader, onRead: (read:
     async (files: File[]) => {
       const isCancelled = queue.start()
       reader.cancel()
-      let result: ImageState | null = null
+      const results: ImageState[] = []
       for (const file of files) {
-        result = await readOne(file, isCancelled)
+        const result = await readOne(file, isCancelled)
         if (!result) {
           return
         }
-        if (result.status === "found" || (result.status === "failed" && result.reason === "reader")) {
+        results.push(result)
+        if (endsSearch(result)) {
           break
         }
       }
-      if (result) {
-        setState(result)
+      const shown = results.find(endsSearch) ?? results.find(({ status }) => status === "failed") ?? results.at(-1)
+      if (shown) {
+        setState(shown)
       }
-      if (result?.status === "found") {
-        onRead(result.read)
+      if (shown?.status === "found") {
+        onRead(shown.read)
       }
     },
     [onRead, queue, readOne, reader],

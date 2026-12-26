@@ -1,3 +1,4 @@
+import type { Locator, Page } from "@playwright/test"
 import sharp, { type Sharp } from "sharp"
 import { expect, test } from "./base"
 import { CAMERA_TEXT, qrPng } from "./preparo"
@@ -124,21 +125,30 @@ test("cola a imagem com Ctrl+V", async ({ gerador, page }) => {
   await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK)
 })
 
+async function soltar(page: Page, janela: Locator, imagens: Buffer[]) {
+  const dataTransfer = await page.evaluateHandle(
+    (imagens) => {
+      const arquivos = new DataTransfer()
+      for (const imagem of imagens) {
+        const bytes = Uint8Array.from(atob(imagem), (char) => char.charCodeAt(0))
+        arquivos.items.add(new File([bytes], "foto.png", { type: "image/png" }))
+      }
+      return arquivos
+    },
+    imagens.map((imagem) => imagem.toString("base64")),
+  )
+  await janela.getByRole("tablist").dispatchEvent("drop", { dataTransfer })
+}
+
 test("de várias imagens soltas na janela, lê a que tem um código", async ({ gerador, page }) => {
   const janela = await gerador.janela("Escanear")
   await gerador.aba("Imagem")
   const vazia = await sharp({ create: { width: 600, height: 400, channels: 3, background: "#777" } }).png().toBuffer()
-  const imagens = [vazia, await qrPng(LINK)].map((imagem) => imagem.toString("base64"))
-  const dataTransfer = await page.evaluateHandle((imagens) => {
-    const arquivos = new DataTransfer()
-    for (const imagem of imagens) {
-      const bytes = Uint8Array.from(atob(imagem), (char) => char.charCodeAt(0))
-      arquivos.items.add(new File([bytes], "foto.png", { type: "image/png" }))
-    }
-    return arquivos
-  }, imagens)
-  await janela.getByRole("tablist").dispatchEvent("drop", { dataTransfer })
+  await soltar(page, janela, [vazia, await qrPng(LINK)])
   await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK)
+  await soltar(page, janela, [Buffer.from("não sou imagem"), vazia])
+  await expect(janela.getByText("Não foi possível abrir a imagem.")).toBeVisible()
+  await expect(janela.getByText("Nenhum QR Code foi detectado")).toBeHidden()
 })
 
 test("lê pela câmera, não repete o mesmo código e guarda a leitura", async ({ gerador }) => {
@@ -155,6 +165,28 @@ test("lê pela câmera, não repete o mesmo código e guarda a leitura", async (
   await expect(janela.getByText(/já foi lido|mesmo código/i).first()).toBeVisible()
 })
 
+test("se a câmera escolhida for desligada, volta para a que existe", async ({ gerador, page }) => {
+  await page.addInitScript(() => {
+    const { mediaDevices } = navigator
+    const listar = mediaDevices.enumerateDevices.bind(mediaDevices)
+    const ligar = mediaDevices.getUserMedia.bind(mediaDevices)
+    const pedidas: string[] = []
+    Object.assign(window, { pedidas })
+    mediaDevices.enumerateDevices = async () => [...(await listar()), { ...(await listar())[0], kind: "videoinput", deviceId: "desligada", toJSON: () => null }]
+    mediaDevices.getUserMedia = (pedido) => {
+      pedidas.push(JSON.stringify(pedido?.video).includes("desligada") ? "desligada" : "padrão")
+      return ligar(pedido)
+    }
+  })
+  await gerador.abrir()
+  const janela = await gerador.janela("Escanear")
+  await janela.getByRole("button", { name: "Ler outro" }).click()
+  await janela.getByRole("button", { name: "Usar a frontal" }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { pedidas: string[] }).pedidas.slice(-2))).toEqual(["desligada", "padrão"])
+  await expect(janela.getByText("Este código já foi lido.")).toBeVisible()
+  await expect(janela.getByRole("button", { name: "Usar a frontal" })).toBeVisible()
+})
+
 test.describe("com a internet lenta", () => {
   test.use({ serviceWorkers: "block" })
 
@@ -168,6 +200,37 @@ test.describe("com a internet lenta", () => {
     await gerador.aba("Câmera")
     await gerador.botao("Usar a câmera").click()
     await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", CAMERA_TEXT, { timeout: 3_000 })
+  })
+
+  test("trocar a foto enquanto o leitor carrega não deixa a certa esperando", async ({ gerador, page }) => {
+    await page.route("**/*.wasm", () => undefined)
+    await page.route(/turbopack-worker/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_500))
+      await route.continue()
+    })
+    const [ruido, certa] = await Promise.all([semCodigo(), foto(LINK)])
+    const janela = await gerador.janela("Escanear")
+    await gerador.aba("Imagem")
+    const arquivo = janela.locator('input[type="file"]')
+    await arquivo.setInputFiles({ name: "ruido.jpg", mimeType: "image/jpeg", buffer: ruido })
+    await arquivo.setInputFiles({ name: "foto.jpg", mimeType: "image/jpeg", buffer: certa })
+    await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK, { timeout: 5_000 })
+  })
+
+  test("de duas janelas pedidas, abre só a última", async ({ gerador, page }) => {
+    const inicial = await page.content()
+    await page.route("**/_next/static/**", async (route) => {
+      if (!inicial.includes(new URL(route.request().url()).pathname)) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000))
+      }
+      await route.continue().catch(() => undefined)
+    })
+    await gerador.abrir()
+    await gerador.botao("Escanear").click()
+    await gerador.botao("Histórico").click()
+    await expect(page.getByRole("dialog", { name: /^HISTÓRICO/ })).toBeVisible()
+    await page.waitForTimeout(1_500)
+    await expect(page.locator('[role="dialog"]')).toHaveCount(1)
   })
 
   test("a foto é lida sem esperar o leitor completo", async ({ gerador, page }) => {

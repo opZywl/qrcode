@@ -9,6 +9,7 @@ import {
   cameraConstraints,
   cameraFailureFrom,
   createRepeatGate,
+  DEFAULT_CAMERA,
   nextCamera,
   REPEAT_WINDOW_MS,
   type CameraChoice,
@@ -75,7 +76,16 @@ export function useCamera({ aberto, reader, camera, onCameraChange, startNow, pr
     }
   })
 
+  const change = useCallback(
+    (next: CameraChoice) => {
+      onCameraChange(next)
+      setSession({ id: nextId.current++, camera: next })
+    },
+    [onCameraChange],
+  )
+
   const openGate = useEffectEvent(() => createRepeatGate(previousText))
+  const openDefault = useEffectEvent(() => change(DEFAULT_CAMERA))
   const deliver = useEffectEvent((read: ScanRead) => onRead(read))
 
   useEffect(() => {
@@ -199,7 +209,12 @@ export function useCamera({ aberto, reader, camera, onCameraChange, startNow, pr
         setRepeated(false)
         request = requestAnimationFrame(loop)
       } catch (error) {
-        fail(cameraFailureFrom(error instanceof DOMException ? error.name : undefined))
+        const failure = cameraFailureFrom(error instanceof DOMException ? error.name : undefined)
+        if (failure === "notFound" && session.camera.kind === "device" && !stopped) {
+          openDefault()
+        } else {
+          fail(failure)
+        }
       }
     }
 
@@ -208,10 +223,8 @@ export function useCamera({ aberto, reader, camera, onCameraChange, startNow, pr
   }, [reader, running, session])
 
   const switchCamera = useCallback(() => {
-    const next = nextCamera(camera, trackRef.current?.getSettings() ?? {}, current?.deviceIds ?? [])
-    onCameraChange(next)
-    setSession({ id: nextId.current++, camera: next })
-  }, [camera, current, onCameraChange])
+    change(nextCamera(camera, trackRef.current?.getSettings() ?? {}, current?.deviceIds ?? []))
+  }, [camera, change, current])
 
   const torchOn = current !== null && torchSession === current.id
 

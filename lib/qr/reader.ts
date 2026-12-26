@@ -44,6 +44,7 @@ function transferOf(task: ReaderTask): Transferable[] {
 
 export function createQrReader(open: () => Worker = openWorker): QrReader {
   const waiting = new Map<number, Waiting>()
+  let held: ReaderRequest[] = []
   let worker: Worker | null = null
   let lastId = 0
   let loaded = false
@@ -67,7 +68,16 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
   const stop = (settle: (entry: Waiting) => void) => {
     worker?.terminate()
     worker = null
+    held = []
     settleAll(settle)
+  }
+
+  const send = (request: ReaderRequest) => {
+    try {
+      worker?.postMessage(request, transferOf(request))
+    } catch (cause) {
+      take(request.id)?.reject(new ReaderUnavailableError("worker", { cause }))
+    }
   }
 
   const giveUp = () => stop((entry) => entry.resolve(null))
@@ -78,6 +88,7 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
     const created = open()
     created.addEventListener("message", ({ data }: MessageEvent<ReaderAnswer>) => {
       loaded = true
+      held.splice(0).forEach(send)
       const entry = take(data.id)
       if ("failed" in data) {
         entry?.reject(new Error("reader"))
@@ -95,18 +106,23 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
   return {
     read: (task, limitMs) =>
       new Promise((resolve, reject) => {
-        const id = ++lastId
+        const request: ReaderRequest = { ...task, id: ++lastId }
         try {
           worker ??= start()
-          worker.postMessage({ ...task, id } satisfies ReaderRequest, transferOf(task))
         } catch (cause) {
           reject(new ReaderUnavailableError("worker", { cause }))
           return
         }
-        waiting.set(id, { resolve, reject, timer: limitMs === undefined ? undefined : setTimeout(expire, limitMs) })
+        waiting.set(request.id, { resolve, reject, timer: limitMs === undefined ? undefined : setTimeout(expire, limitMs) })
+        if (loaded) {
+          send(request)
+        } else {
+          held.push(request)
+        }
       }),
     cancel: () => {
       if (!loaded) {
+        held = held.filter(({ kind }) => kind === "warm")
         settleAll((entry) => entry.resolve(null))
       } else if (waiting.size > 0) {
         giveUp()

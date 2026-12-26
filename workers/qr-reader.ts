@@ -6,6 +6,7 @@ import type { ScanRead } from "@/lib/qr/scan-text"
 
 const FIRST_WAIT_MS = 1000
 const LAST_WAIT_MS = 3000
+const READY: ReaderAnswer = { id: 0, read: null }
 
 const zxing = createEngine(async () => {
   const [engine, wasm] = await Promise.all([import("@/lib/qr/zxing"), fetch(new URL("zxing-wasm/reader/zxing_reader.wasm", import.meta.url))])
@@ -101,3 +102,4 @@ async function handle(request: ReaderRequest) {
 self.addEventListener("message", ({ data }: MessageEvent<ReaderRequest>) => {
   queue = queue.then(() => handle(data))
 })
+self.postMessage(READY)

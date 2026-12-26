@@ -20,6 +20,14 @@ class FakeWorker extends EventTarget {
   answer(data: ReaderAnswer) {
     this.dispatchEvent(new MessageEvent("message", { data }))
   }
+
+  load() {
+    this.answer({ id: 0, read: null })
+  }
+
+  get ids() {
+    return this.sent.map(({ request }) => request.id)
+  }
 }
 
 function setup() {
@@ -29,6 +37,15 @@ function setup() {
     workers.push(worker)
     return worker as unknown as Worker
   })
+  return { reader, workers }
+}
+
+function loaded() {
+  const { reader, workers } = setup()
+  void reader.read({ kind: "warm" })
+  workers[0].load()
+  workers[0].answer({ id: 1, read: null })
+  workers[0].sent = []
   return { reader, workers }
 }
 
@@ -46,7 +63,18 @@ describe("leitor em outro processo", () => {
     void reader.read(task())
     void reader.read(task())
     expect(workers).toHaveLength(1)
-    expect(workers[0].sent.map(({ request }) => request.id)).toEqual([1, 2])
+    workers[0].load()
+    expect(workers[0].ids).toEqual([1, 2])
+  })
+
+  it("segura os pedidos até o processo carregar, e manda na ordem", () => {
+    const { reader, workers } = setup()
+    void reader.read(task())
+    void reader.read(task())
+    expect(workers[0].sent).toEqual([])
+    workers[0].load()
+    void reader.read(task())
+    expect(workers[0].ids).toEqual([1, 2, 3])
   })
 
   it("entrega cada resposta a quem pediu, mesmo fora de ordem", async () => {
@@ -60,21 +88,21 @@ describe("leitor em outro processo", () => {
   })
 
   it.each(["pixels", "frame", "photo"] as const)("passa os pontos sem copiar (%s)", (kind) => {
-    const { reader, workers } = setup()
+    const { reader, workers } = loaded()
     const { image } = task()
     void reader.read({ kind, image })
     expect(workers[0].sent[0].transfer).toEqual([image.data.buffer])
   })
 
   it.each(["frame", "photo"] as const)("passa a imagem pronta sem copiar (%s)", (kind) => {
-    const { reader, workers } = setup()
+    const { reader, workers } = loaded()
     const image = { width: 2, height: 2, close: () => undefined } as ImageBitmap
     void reader.read({ kind, image })
     expect(workers[0].sent[0].transfer).toEqual([image])
   })
 
   it("manda o arquivo da foto inteiro, sem abrir na tela", () => {
-    const { reader, workers } = setup()
+    const { reader, workers } = loaded()
     const image = new Blob(["foto"])
     void reader.read({ kind: "photo", image })
     expect(workers[0].sent[0]).toMatchObject({ request: { kind: "photo", image }, transfer: [] })
@@ -109,11 +137,22 @@ describe("leitor em outro processo", () => {
     await expect(reader.read(task())).rejects.toBeInstanceOf(ReaderUnavailableError)
   })
 
+  it("rejeita só o pedido que não dá para mandar", async () => {
+    const { reader, workers } = setup()
+    const broken = reader.read(task())
+    const read = reader.read(task())
+    vi.spyOn(workers[0], "postMessage").mockImplementationOnce(() => {
+      throw new DOMException("imagem fechada", "DataCloneError")
+    })
+    workers[0].load()
+    await expect(broken).rejects.toBeInstanceOf(ReaderUnavailableError)
+    workers[0].answer({ id: 2, read: READ })
+    expect(await read).toBe(READ)
+  })
+
   it("desiste no limite de tempo e encerra o processo", async () => {
     vi.useFakeTimers()
-    const { reader, workers } = setup()
-    void reader.read(task())
-    workers[0].answer({ id: 1, read: null })
+    const { reader, workers } = loaded()
     const read = reader.read(task(), 1000)
     await vi.advanceTimersByTimeAsync(999)
     expect(workers[0].terminated).toBe(false)
@@ -130,17 +169,30 @@ describe("leitor em outro processo", () => {
     await read
   })
 
-  it("cancelar enquanto o leitor carrega não joga o download fora", async () => {
+  it("cancelar enquanto o leitor carrega guarda o download e descarta só a leitura", async () => {
     const { reader, workers } = setup()
+    void reader.read({ kind: "warm" })
     const first = reader.read(task())
     reader.cancel()
     expect(await first).toBeNull()
     const second = reader.read(task())
-    workers[0].answer({ id: 1, read: null })
-    workers[0].answer({ id: 2, read: READ })
+    workers[0].load()
+    expect(workers[0].ids).toEqual([1, 3])
+    workers[0].answer({ id: 3, read: READ })
     expect(await second).toBe(READ)
     expect(workers).toHaveLength(1)
     expect(workers[0].terminated).toBe(false)
+  })
+
+  it("depois de um processo que não carregou, o seguinte recebe só o pedido novo", async () => {
+    vi.useFakeTimers()
+    const { reader, workers } = setup()
+    const lost = expect(reader.read(task(), 1000)).rejects.toBeInstanceOf(ReaderUnavailableError)
+    await vi.advanceTimersByTimeAsync(1000)
+    await lost
+    void reader.read(task())
+    workers[1].load()
+    expect(workers[1].ids).toEqual([2])
   })
 
   it("não encerra depois de responder dentro do tempo", async () => {
@@ -154,10 +206,7 @@ describe("leitor em outro processo", () => {
   })
 
   it("cancelar só encerra se houver leitura em andamento", async () => {
-    const { reader, workers } = setup()
-    const first = reader.read(task())
-    workers[0].answer({ id: 1, read: READ })
-    await first
+    const { reader, workers } = loaded()
     reader.cancel()
     expect(workers[0].terminated).toBe(false)
     const second = reader.read(task())
