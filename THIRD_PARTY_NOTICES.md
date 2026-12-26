@@ -6,6 +6,7 @@ A licença MIT do arquivo [LICENSE](LICENSE) cobre o código deste repositório.
 | --- | --- | --- | --- |
 | Space Grotesk | `public/fonts/spaceGroteskVariable.woff2` | The Space Grotesk Project Authors | SIL Open Font License 1.1 (texto abaixo) |
 | Glancyr | `public/fonts/glancyr700.woff2` | Freepik (desenho da Drizy Studio) | Termos da Freepik. Não é coberta pela MIT: quem reaproveitar o projeto precisa da própria licença de uso ou deve trocar a fonte. |
+| Lucide | Símbolo do QR Code, em `public`, `app/opengraph-image.png` e `docs/assets`, e ícones da interface | Lucide Icons and Contributors | ISC (texto abaixo) |
 
 ## SIL Open Font License 1.1 (Space Grotesk)
 
@@ -104,3 +105,25 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Licença ISC (Lucide)
+
+```text
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
+Parte dos ícones da interface vem do projeto Feather, com licença MIT, Copyright (c) 2013-present Cole Bemis. O texto completo acompanha o pacote `lucide-react`.

@@ -9,7 +9,7 @@ export const LINKS = {
   portfolio: "https://lucas-lima.xyz",
   profile: "https://github.com/opZywl",
   repository: "https://github.com/opZywl/qrcode",
-  report: "https://github.com/opZywl/qrcode/issues/new",
+  report: "https://github.com/opZywl/qrcode/issues/new/choose",
 } as const
 
 export function getSiteUrl(): string {

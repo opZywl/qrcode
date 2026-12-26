@@ -59,7 +59,6 @@ pipenv/
 # Configurações de desenvolvimento
 .python-version
 .node-version
-.nvmrc
 
 # Next.js
 .next/

@@ -1,0 +1,71 @@
+name: Report a bug
+description: Something does not work as it should. / Algo não funciona como deveria.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The more details, the faster it gets fixed.
+        You can write in English or Portuguese. / Pode escrever em português.
+
+        **The image of a QR code carries everything you typed.** Before attaching one, make it again with made-up content: no real passwords, Pix keys or phone numbers.
+        **A imagem de um QR Code carrega tudo o que você digitou.** Antes de anexar, refaça com conteúdo inventado: nada de senha, chave Pix ou telefone de verdade.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen? / Onde aconteceu?
+      options:
+        - A code that doesn't read / Um código que não lê
+        - Form and content / Formulário e conteúdo
+        - Colors, logo, photo or frame / Cores, logo, foto ou moldura
+        - Download, copy or share / Baixar, copiar ou compartilhar
+        - Scanner / Leitor
+        - History and templates / Histórico e modelos
+        - Install or launcher (dev.cmd) / Instalação ou abertura (dev.cmd)
+        - Other / Outro
+    validations:
+      required: true
+  - type: dropdown
+    id: version
+    attributes:
+      label: Which version? / Qual versão?
+      options:
+        - qrcode-yzy.vercel.app
+        - On my computer / No meu computador
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened? / O que aconteceu?
+      description: Describe the problem and the message, if one shows up. / Descreva o problema e a mensagem, se aparecer.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce / Como reproduzir
+      placeholder: |
+        1. Chose the type ...
+        2. Filled in ...
+        3. Changed the look to ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect? / O que você esperava?
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser / Aparelho e navegador
+      description: If a code doesn't read, tell us the phone and the app that you used to read it. / Se um código não lê, conte qual celular e qual app você usou para ler.
+      placeholder: Windows 11, Chrome / Galaxy S23, camera
+  - type: textarea
+    id: logs
+    attributes:
+      label: Errors / Erros
+      description: |
+        Paste what the browser console shows (F12). If the problem is on your computer, paste the end of dev.log too. The log shows your folders: remove what you don't want to publish, and never paste your DISCORD_WEBHOOK_URL.
+        Cole o que aparece no console do navegador (F12). Se o problema for no seu computador, cole também o fim do dev.log. Ele mostra as suas pastas: apague o que não quiser publicar e nunca cole a sua DISCORD_WEBHOOK_URL.
+      render: shell
