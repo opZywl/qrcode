@@ -10,23 +10,33 @@ export type SceneImageState = { status: "loading" } | { status: "failed" } | { s
 const LOADING: SceneImageState = { status: "loading" }
 const FAILED: SceneImageState = { status: "failed" }
 const CACHE_LIMIT = 200
-const TONE_SIDE = 24
+const TONE_SIDE = 256
+const IGNORED_SHARE = 0.02
 
 const states = new Map<string, SceneImageState>()
 const listeners = new Set<() => void>()
 
 export function toneFromPixels(data: Uint8ClampedArray): PhotoTone {
-  const values: number[] = []
+  const counts = new Uint32Array(256)
+  let total = 0
   for (let index = 0; index < data.length; index += 4) {
     if (data[index + 3] >= 128) {
-      values.push(luma({ r: data[index], g: data[index + 1], b: data[index + 2] }))
+      counts[Math.round(luma({ r: data[index], g: data[index + 1], b: data[index + 2] }))] += 1
+      total += 1
     }
   }
-  if (values.length === 0) {
+  if (total === 0) {
     return { darkest: 255, lightest: 0 }
   }
-  values.sort((a, b) => a - b)
-  return { darkest: values[Math.floor(values.length * 0.05)], lightest: values[Math.ceil(values.length * 0.95) - 1] }
+  const ignored = Math.floor(total * IGNORED_SHARE)
+  const firstBeyond = (start: number, step: number) => {
+    let level = start
+    for (let seen = counts[level]; seen <= ignored; seen += counts[level]) {
+      level += step
+    }
+    return level
+  }
+  return { darkest: firstBeyond(0, 1), lightest: firstBeyond(255, -1) }
 }
 
 export async function decodeImage(href: string): Promise<HTMLImageElement> {

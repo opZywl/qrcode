@@ -113,7 +113,7 @@ There is no database. Everything on this chart runs in the browser, except `/api
 - **Warnings that say why.** The site tells you when the colors have a contrast below 3:1 or when the dots are lighter than the background.
 - **Long content.** When it doesn't fit the correction level you chose, the level goes down to the strongest one that fits. The limit is 2,953 bytes.
 
-The code and the frame are vectors in the SVG. A logo or a photo goes in as an image, and the text of the frame uses Arial.
+The code and the frame are vectors in the SVG. A logo or a photo goes in as a PNG or JPEG image, which any program opens. The text of the frame uses Arial.
 
 ### A reader that finds the code
 - **Bad photos work too.** The reader is ZXing C++, compiled to WebAssembly. It reads photos that are blurred, dark, tilted, grainy or with inverted colors. Where WebAssembly doesn't run, jsQR takes its place.

@@ -1,3 +1,5 @@
+import { decodeImage } from "./loaded-image"
+
 export type ImageReadError = "unsupported" | "tooLarge" | "decode"
 
 export class ImageReadFailure extends Error {
@@ -34,6 +36,42 @@ export function isAcceptedImageType(type: string): boolean {
   return ACCEPTED_TYPES.includes(type)
 }
 
+const NEWER_FORMAT_RE = /^data:image\/(?:webp|avif)[;,]/i
+const TRANSPARENT_SIDE = 800
+
+function draw(image: HTMLImageElement, width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas")
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext("2d")
+  if (!context) {
+    throw new ImageReadFailure("decode")
+  }
+  context.imageSmoothingEnabled = true
+  context.imageSmoothingQuality = "high"
+  context.drawImage(image, 0, 0, width, height)
+  return canvas
+}
+
+function hasTransparency(canvas: HTMLCanvasElement): boolean {
+  const data = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data ?? []
+  for (let index = 3; index < data.length; index += 4) {
+    if (data[index] < 250) {
+      return true
+    }
+  }
+  return false
+}
+
+export async function portableImage(href: string): Promise<string> {
+  if (!NEWER_FORMAT_RE.test(href)) {
+    return href
+  }
+  const image = await decodeImage(href)
+  const canvas = draw(image, image.naturalWidth, image.naturalHeight)
+  return hasTransparency(canvas) ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.92)
+}
+
 function targetSize(width: number, height: number, maxDimension: number, allowUpscale: boolean) {
   const safeWidth = width || maxDimension
   const safeHeight = height || maxDimension
@@ -55,33 +93,20 @@ export async function readImageFile(file: File, options: ReadImageOptions): Prom
 
   const objectUrl = URL.createObjectURL(file)
   try {
-    const image = new Image()
-    image.decoding = "async"
-    image.src = objectUrl
-    await image.decode()
-
-    const { width, height } = targetSize(
-      image.naturalWidth,
-      image.naturalHeight,
-      options.maxDimension,
-      file.type === "image/svg+xml",
-    )
-    const canvas = document.createElement("canvas")
-    canvas.width = width
-    canvas.height = height
-    const context = canvas.getContext("2d")
-    if (!context) {
-      throw new ImageReadFailure("decode")
+    const image = await decodeImage(objectUrl)
+    const drawWithin = (maxDimension: number) => {
+      const { width, height } = targetSize(image.naturalWidth, image.naturalHeight, maxDimension, file.type === "image/svg+xml")
+      return draw(image, width, height)
     }
-    context.imageSmoothingEnabled = true
-    context.imageSmoothingQuality = "high"
-    context.drawImage(image, 0, 0, width, height)
-
+    const canvas = drawWithin(options.maxDimension)
     if (options.output === "png") {
       return canvas.toDataURL("image/png")
     }
     const webp = canvas.toDataURL("image/webp", 0.88)
-    return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.88)
+    if (webp.startsWith("data:image/webp")) {
+      return webp
+    }
+    return hasTransparency(canvas) ? drawWithin(TRANSPARENT_SIDE).toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.88)
   } catch (error) {
     if (error instanceof ImageReadFailure) {
       throw error

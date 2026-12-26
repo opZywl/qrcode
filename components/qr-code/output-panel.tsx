@@ -13,7 +13,7 @@ import { useSceneCheck } from "@/hooks/use-scene-check"
 import { toast } from "@/hooks/use-toast"
 import { MESSAGES } from "@/lib/messages"
 import { hideWifiPassword } from "@/lib/qr/history-search"
-import { hasFrame, isDefaultAppearance } from "@/lib/qr/look"
+import { hasBackground, hasFrame, isDefaultAppearance } from "@/lib/qr/look"
 import { cn } from "@/lib/utils"
 
 interface OutputPanelProps {
@@ -22,7 +22,7 @@ interface OutputPanelProps {
   onComecarDeNovo: () => void
 }
 
-function ReadingFailure() {
+function ReadingFailure({ comFoto }: { comFoto: boolean }) {
   const { t } = useLanguage()
   return (
     <Notice role="alert" variant="warning">
@@ -30,11 +30,17 @@ function ReadingFailure() {
         {t({ pt: "Este código não passou no teste de leitura.", en: "This code did not pass the reading test.", es: "Este código no pasó la prueba de lectura." })}
       </p>
       <p className="text-xs text-muted-foreground">
-        {t({
-          pt: "Diminua o logo, aumente a margem ou use cores com mais contraste.",
-          en: "Make the logo smaller, add margin or use colors with more contrast.",
-          es: "Reduce el logo, aumenta el margen o usa colores con más contraste.",
-        })}
+        {comFoto
+          ? t({
+              pt: "Troque a foto de fundo por uma mais lisa, diminua o logo ou use cores com mais contraste.",
+              en: "Choose a plainer background photo, make the logo smaller or use colors with more contrast.",
+              es: "Elige una foto de fondo más lisa, reduce el logo o usa colores con más contraste.",
+            })
+          : t({
+              pt: "Diminua o logo, aumente a margem ou use cores com mais contraste.",
+              en: "Make the logo smaller, add margin or use colors with more contrast.",
+              es: "Reduce el logo, aumenta el margen o usa colores con más contraste.",
+            })}
       </p>
     </Notice>
   )
@@ -141,7 +147,7 @@ export function OutputPanel({ studio, formId, onComecarDeNovo }: OutputPanelProp
         className="xl:flex-1"
       />
 
-      {testar && check === "failed" ? <ReadingFailure /> : null}
+      {testar && check === "failed" ? <ReadingFailure comFoto={hasBackground(visual)} /> : null}
       {imagemFalhou ? (
         <Notice role="alert" variant="error">
           {t({

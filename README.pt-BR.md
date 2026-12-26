@@ -113,7 +113,7 @@ Não há banco de dados. Tudo neste desenho roda no navegador, menos `/api/qr-ev
 - **Avisos que explicam.** O site avisa quando as cores têm contraste menor que 3:1 ou quando os pontos são mais claros que o fundo.
 - **Conteúdo longo.** Quando ele não cabe na correção escolhida, ela desce para a mais forte que couber. O limite é de 2.953 bytes.
 
-No SVG, o código e a moldura são vetores. O logo e a foto entram como imagem, e o texto da moldura usa Arial.
+No SVG, o código e a moldura são vetores. O logo e a foto entram como imagem, em PNG ou JPEG, que qualquer programa abre. O texto da moldura usa Arial.
 
 ### Um leitor que acha o código
 - **Foto ruim também serve.** O leitor é o ZXing C++, compilado para WebAssembly. Ele lê foto borrada, escura, torta, granulada ou com as cores invertidas. Onde o WebAssembly não roda, o jsQR entra no lugar.

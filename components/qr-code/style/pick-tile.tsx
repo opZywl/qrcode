@@ -22,7 +22,7 @@ export function PickTile({ active, label, onClick, className, children }: PickTi
       )}
     >
       <span className="flex w-full flex-1 items-center justify-center transition-[scale] duration-150 group-active:scale-95">{children}</span>
-      <span className="max-w-full truncate text-[11px] leading-4 font-medium max-[359px]:leading-3.5 max-[359px]:text-balance max-[359px]:whitespace-normal">{label}</span>
+      <span className="max-w-[calc(100%+0.5rem)] truncate text-[11px] leading-4 font-medium max-[359px]:leading-3.5 max-[359px]:text-balance max-[359px]:whitespace-normal">{label}</span>
     </button>
   )
 }

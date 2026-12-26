@@ -34,6 +34,32 @@ test("todos os formulários cabem em um celular pequeno", async ({ gerador, page
   }
 })
 
+test("na aba Formato, o tamanho e os nomes aparecem inteiros nos três idiomas", async ({ browser, baseURL }) => {
+  for (const locale of ["pt-BR", "en-US", "es-ES"]) {
+    const contexto = await browser.newContext({ baseURL, locale })
+    const pagina = await contexto.newPage()
+    await pagina.goto("/")
+    await pagina.locator("html[data-pronto]").waitFor()
+    for (const width of [1024, 1280, 1366, 1440, 1920]) {
+      await pagina.setViewportSize({ width, height: 900 })
+      await pagina.locator("#visual-opcoes [role=tab]").nth(2).click()
+      const cortados = await pagina.locator("#visual-opcoes [role=tabpanel]:not([hidden])").evaluate((painel) => {
+        const nomes = [...painel.querySelectorAll<HTMLElement>("button[aria-pressed] > span:last-child, input, [role=combobox] > span")]
+        return nomes
+          .filter((nome) => nome.scrollWidth > nome.clientWidth || nome.scrollHeight >= nome.clientHeight * 1.5)
+          .map((nome) => nome.textContent || nome.id)
+      })
+      expect(cortados, `${locale} ${width}px`).toEqual([])
+      const folga = await pagina.locator("#visual-tamanho + span").evaluate((unidade) => {
+        const margem = document.querySelector('label[for="visual-margem"]')
+        return (margem?.getBoundingClientRect().left ?? 0) - unidade.getBoundingClientRect().right
+      })
+      expect(folga, `${locale} ${width}px`).toBeGreaterThanOrEqual(8)
+    }
+    await contexto.close()
+  }
+})
+
 test("no celular, o resultado aparece logo depois de gerar", { tag: "@todos" }, async ({ gerador }, { project }) => {
   test.skip(!project.use.isMobile, "só no celular")
   await gerador.campo("inputUrl").fill("https://lucas-lima.xyz")

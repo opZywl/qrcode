@@ -23,6 +23,12 @@ describe("tom da foto de fundo", () => {
     expect(toneFromPixels(pixels([0, 0, 0, 255], ...claros)).darkest).toBeCloseTo(240)
   })
 
+  it("mancha pequena, mas maior que um ponto do código, conta", () => {
+    const papel = Array.from({ length: 97 }, () => [250, 250, 250, 255] as [number, number, number, number])
+    const mancha = Array.from({ length: 3 }, () => [0, 0, 0, 255] as [number, number, number, number])
+    expect(toneFromPixels(pixels(...papel, ...mancha))).toEqual({ darkest: 0, lightest: 250 })
+  })
+
   it("imagem toda transparente não pede véu", () => {
     expect(toneFromPixels(pixels([0, 0, 0, 0]))).toEqual({ darkest: 255, lightest: 0 })
   })

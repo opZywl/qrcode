@@ -1,3 +1,5 @@
+import { portableImage } from "./image"
+import { sceneToSvg, type QrScene } from "./scene"
 import type { TipoConteudoQR } from "./types"
 
 export type ExportFormat = "png" | "svg"
@@ -26,6 +28,11 @@ export function exportFileName(tipo: TipoConteudoQR, format: ExportFormat, date:
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
   const time = `${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`
   return `qrcode-${FILE_WORDS[tipo]}_${day}_${time}.${format}`
+}
+
+export async function sceneToSvgFile(scene: QrScene, title: string): Promise<Blob> {
+  const nodes = await Promise.all(scene.nodes.map(async (node) => (node.kind === "image" ? { ...node, href: await portableImage(node.href) } : node)))
+  return new Blob([sceneToSvg({ ...scene, nodes }, title)], { type: "image/svg+xml;charset=utf-8" })
 }
 
 export function downloadBlob(blob: Blob, filename: string) {

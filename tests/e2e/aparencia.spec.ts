@@ -1,4 +1,6 @@
-import sharp from "sharp"
+import { readFile } from "node:fs/promises"
+import type { Download } from "@playwright/test"
+import sharp, { type Region } from "sharp"
 import { READY_LOOKS } from "../../lib/qr/looks"
 import { FRAME_TYPES } from "../../lib/qr/types"
 import { expect, test } from "./base"
@@ -8,6 +10,29 @@ const LINK = "https://lucas-lima.xyz"
 const LOGO = Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" rx="40" fill="#7e22ce"/><circle cx="100" cy="100" r="54" fill="#fff"/></svg>',
 )
+
+const desenho = (conteudo: string) =>
+  sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"><rect width="900" height="900" fill="#fff"/>${conteudo}</svg>`))
+    .png()
+    .toBuffer()
+
+const repete = (total: number, parte: (index: number) => string) => Array.from({ length: total }, (_, index) => parte(index)).join("")
+
+const FOTOS_DIFICEIS = {
+  "página de texto": repete(30, (linha) => `<text x="20" y="${30 + linha * 30}" font-size="28" font-weight="700" font-family="Arial">Texto preto de um documento qualquer, linha ${linha}</text>`),
+  "folhas miúdas": repete(9000, (index) => {
+    const x = (index * 7919) % 900
+    const y = (index * 104729) % 907
+    return `<circle cx="${x}" cy="${y}" r="${2 + (index % 9)}" fill="${["#0a1a05", "#f5ffe0", "#27500f", "#b8d060"][index % 4]}"/>`
+  }),
+  "mancha preta no canto": '<rect x="60" y="60" width="150" height="150"/>',
+}
+
+async function cores(download: Download, parte?: Region): Promise<number[]> {
+  const imagem = sharp(await readFile(await download.path())).flatten({ background: "#ffffff" })
+  const { channels } = await sharp(await (parte ? imagem.extract(parte) : imagem).png().toBuffer()).stats()
+  return channels.slice(0, 3).map(({ mean }) => mean)
+}
 
 test.beforeEach(async ({ gerador }) => {
   await gerador.campo("inputUrl").fill(LINK)
@@ -83,6 +108,71 @@ test("foto escura de fundo lê, e arquivo falso avisa", async ({ gerador, page }
 
   await arquivo.setInputFiles({ name: "falsa.png", mimeType: "image/png", buffer: Buffer.from("não sou imagem") })
   await expect(gerador.aviso("Não deu para usar essa imagem")).toBeVisible()
+})
+
+test("foto cheia de detalhes escuros clareia até dar para ler", async ({ gerador, page }) => {
+  await gerador.aba("Fundo")
+  for (const [nome, conteudo] of Object.entries(FOTOS_DIFICEIS)) {
+    await page.locator("#visual-fundo-arquivo").setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: await desenho(conteudo) })
+    await expect(page.locator("svg[role=img] image").first(), nome).toBeAttached()
+    await gerador.leitura()
+    expect(await gerador.baixar(), nome).toMatchObject({ zxing: LINK })
+    await gerador.botao("Tirar a foto de fundo").click()
+  }
+})
+
+test("o SVG leva a foto em um formato que todo programa abre", { tag: "@todos" }, async ({ gerador, page }, { project }) => {
+  if (project.use.isMobile) {
+    await page.getByRole("button", { name: /Personalizar Aparência/ }).click()
+  }
+  await gerador.aba("Fundo")
+  const foto = await sharp({ create: { width: 900, height: 900, channels: 3, background: "#f97316" } }).jpeg().toBuffer()
+  await page.locator("#visual-fundo-arquivo").setInputFiles({ name: "foto.jpg", mimeType: "image/jpeg", buffer: foto })
+  await expect(page.locator("svg[role=img] image").first()).toBeAttached()
+  await gerador.leitura()
+  const png = await cores(await gerador.download("PNG"))
+  const svg = await cores(await gerador.download("SVG"))
+  png.forEach((valor, canal) => expect(Math.abs(valor - svg[canal]), `${png} ${svg}`).toBeLessThan(6))
+})
+
+test("imagem transparente mostra a cor de fundo, mesmo onde o navegador não grava WebP", async ({ gerador, page }) => {
+  await page.addInitScript(() => {
+    const { toDataURL } = HTMLCanvasElement.prototype
+    HTMLCanvasElement.prototype.toDataURL = function (tipo, qualidade) {
+      return toDataURL.call(this, tipo === "image/webp" ? "image/png" : tipo, qualidade)
+    }
+  })
+  await gerador.abrir()
+  await gerador.campo("inputUrl").fill(LINK)
+  await gerador.gerar()
+  await gerador.aba("Fundo")
+  const marca = await sharp({ create: { width: 400, height: 400, channels: 4, background: "#00000000" } })
+    .composite([{ input: { create: { width: 90, height: 90, channels: 3, background: "#ff9900" } } }])
+    .png()
+    .toBuffer()
+  await page.locator("#visual-fundo-arquivo").setInputFiles({ name: "marca.png", mimeType: "image/png", buffer: marca })
+  await gerador.leitura()
+  await expect(page.locator("svg[role=img] image").first()).toBeAttached()
+  for (const formato of ["PNG", "SVG"] as const) {
+    expect(await cores(await gerador.download(formato), { left: 4, top: 4, width: 8, height: 8 }), formato).toEqual([255, 255, 255])
+  }
+
+  const recorte = await sharp({ create: { width: 1400, height: 1400, channels: 3, background: "#000000", noise: { type: "gaussian", mean: 128, sigma: 60 } } })
+    .ensureAlpha(0.5)
+    .png()
+    .toBuffer()
+  await page.locator("#visual-fundo-arquivo").setInputFiles({ name: "recorte.png", mimeType: "image/png", buffer: recorte })
+  const guardada = () => page.locator("svg[role=img] image").first().evaluate((imagem) => imagem.getAttribute("href")?.length ?? 0)
+  await expect.poll(guardada).toBeGreaterThan(1_000_000)
+  expect(await guardada()).toBeLessThan(3_500_000)
+})
+
+test("texto colado com caractere invisível ainda dá um SVG que abre", async ({ gerador, page }) => {
+  await gerador.aba("Moldura")
+  await page.locator("#visual-opcoes [role=tabpanel] .grid-cols-3 button").nth(1).click()
+  await page.locator("#visual-moldura-texto").fill("Menu\u000bdo dia")
+  await gerador.leitura()
+  expect(await gerador.baixar("SVG")).toMatchObject({ zxing: LINK })
 })
 
 test("salva, usa, atualiza, apaga e recupera um modelo", async ({ gerador, page }) => {

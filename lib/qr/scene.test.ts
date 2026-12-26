@@ -208,4 +208,9 @@ describe("SVG", () => {
     expect(svg).not.toContain("<image")
     expect(svg).toContain("<path")
   })
+
+  it("troca por espaço o que o XML não aceita", () => {
+    const svg = sceneToSvg(scene(LINK, { frame: { tipo: "textBottom", texto: "Menu\u000bdo\u0007dia\uffff" } }), "QR")
+    expect(svg).toContain(">Menu do dia <")
+  })
 })

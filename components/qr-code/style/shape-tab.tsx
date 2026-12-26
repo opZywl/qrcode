@@ -79,20 +79,20 @@ export function ShapeTab({ aparencia, nivelUsado, onChange }: ShapeTabProps) {
         </section>
       </div>
 
-      <div className="grid gap-4 min-[480px]:grid-cols-[minmax(0,1fr)_5rem_9.5rem] min-[480px]:gap-3">
+      <div className="grid gap-4 min-[480px]:grid-cols-[minmax(0,1fr)_4rem_10.75rem] min-[480px]:gap-3">
         <div className="min-w-0">
-          <div className="flex items-center justify-between gap-3 min-[480px]:h-5">
+          <div className="flex items-center justify-between gap-3 min-[480px]:h-5 min-[480px]:gap-2">
             <Label htmlFor="visual-tamanho" className="text-[13px] leading-5">
               {sizeLabel}
             </Label>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 min-[480px]:gap-1">
               <NumberInput
                 id="visual-tamanho"
                 value={aparencia.tamanho}
                 min={SIZE_RANGE.min}
                 max={SIZE_RANGE.max}
                 onValueChange={(tamanho) => onChange({ tamanho })}
-                className="h-10 w-18 px-2 text-right font-mono min-[480px]:h-7 min-[480px]:w-14 sm:h-7 md:text-xs"
+                className="h-10 w-18 [appearance:textfield] px-2 text-right font-mono min-[480px]:h-7 min-[480px]:w-12 min-[480px]:px-1.5 sm:h-7 md:text-xs [&::-webkit-inner-spin-button]:appearance-none"
               />
               <span className="text-xs text-muted-foreground">px</span>
             </span>
@@ -119,7 +119,7 @@ export function ShapeTab({ aparencia, nivelUsado, onChange }: ShapeTabProps) {
               {t({ pt: "Correção de erro", en: "Error correction", es: "Corrección" })}
             </Label>
             <Select value={aparencia.nivelCorrecaoErro} onValueChange={(nivel) => onChange({ nivelCorrecaoErro: nivel as NivelCorrecaoErro })}>
-              <SelectTrigger id="visual-correcao">
+              <SelectTrigger id="visual-correcao" className="min-[480px]:px-3">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

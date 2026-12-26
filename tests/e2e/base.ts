@@ -79,9 +79,13 @@ export class Gerador {
     await expect(this.botao("Baixar PNG")).toBeEnabled()
   }
 
-  async baixar(formato: "PNG" | "SVG" = "PNG"): Promise<Arquivo> {
+  async download(formato: "PNG" | "SVG" = "PNG"): Promise<Download> {
     const [download] = await Promise.all([this.page.waitForEvent("download"), this.botao(`Baixar ${formato}`).click()])
-    return lerArquivo(download)
+    return download
+  }
+
+  async baixar(formato: "PNG" | "SVG" = "PNG"): Promise<Arquivo> {
+    return lerArquivo(await this.download(formato))
   }
 
   async aba(nome: string) {

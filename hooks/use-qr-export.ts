@@ -2,9 +2,9 @@ import { useCallback } from "react"
 import { useLanguage } from "@/components/language-provider"
 import { toast } from "@/hooks/use-toast"
 import { MESSAGES } from "@/lib/messages"
-import { canCopyImage, copyPng, downloadBlob, exportFileName, type ExportFormat } from "@/lib/qr/export"
+import { canCopyImage, copyPng, downloadBlob, exportFileName, sceneToSvgFile, type ExportFormat } from "@/lib/qr/export"
 import { sceneToPng } from "@/lib/qr/render"
-import { sceneToSvg, type QrScene } from "@/lib/qr/scene"
+import type { QrScene } from "@/lib/qr/scene"
 import type { TipoConteudoQR } from "@/lib/qr/types"
 
 export function useQrExport(scene: QrScene | null, valor: string, tipo: TipoConteudoQR) {
@@ -17,10 +17,7 @@ export function useQrExport(scene: QrScene | null, valor: string, tipo: TipoCont
       }
       const filename = exportFileName(tipo, format, new Date())
       try {
-        downloadBlob(
-          format === "png" ? await sceneToPng(scene) : new Blob([sceneToSvg(scene, t(MESSAGES.shareTitle))], { type: "image/svg+xml;charset=utf-8" }),
-          filename,
-        )
+        downloadBlob(await (format === "png" ? sceneToPng(scene) : sceneToSvgFile(scene, t(MESSAGES.shareTitle))), filename)
         toast({ title: t(MESSAGES.downloadDoneTitle), description: filename })
       } catch {
         toast({ variant: "destructive", title: t(MESSAGES.error), description: t(MESSAGES.downloadFailed) })
