@@ -187,6 +187,28 @@ test("se a câmera escolhida for desligada, volta para a que existe", async ({ g
   await expect(janela.getByRole("button", { name: "Usar a frontal" })).toBeVisible()
 })
 
+test("se a câmera escolhida estiver ocupada, tentar de novo liga a que funciona", async ({ gerador, page }) => {
+  await page.addInitScript(() => {
+    const { mediaDevices } = navigator
+    const listar = mediaDevices.enumerateDevices.bind(mediaDevices)
+    const ligar = mediaDevices.getUserMedia.bind(mediaDevices)
+    mediaDevices.enumerateDevices = async () => [...(await listar()), { ...(await listar())[0], kind: "videoinput", deviceId: "ocupada", toJSON: () => null }]
+    mediaDevices.getUserMedia = async (pedido) => {
+      if (JSON.stringify(pedido?.video).includes("ocupada")) {
+        throw new DOMException("em uso", "NotReadableError")
+      }
+      return ligar(pedido)
+    }
+  })
+  await gerador.abrir()
+  const janela = await gerador.janela("Escanear")
+  await janela.getByRole("button", { name: "Ler outro" }).click()
+  await janela.getByRole("button", { name: "Usar a frontal" }).click()
+  await expect(janela.getByText("A câmera está em uso")).toBeVisible()
+  await janela.getByRole("button", { name: "Tentar novamente" }).click()
+  await expect(janela.getByText("Este código já foi lido.")).toBeVisible()
+})
+
 test.describe("com a internet lenta", () => {
   test.use({ serviceWorkers: "block" })
 
@@ -270,8 +292,13 @@ test.describe("com a internet caída", () => {
     const janela = await gerador.janela("Escanear")
     await expect(janela.getByText("O leitor não carregou")).toBeVisible()
     await gerador.aba("Imagem")
+    let pedidos = 0
+    page.on("request", (request) => {
+      pedidos += /turbopack-worker/.test(request.url()) ? 1 : 0
+    })
     await janela.locator('input[type="file"]').setInputFiles({ name: "foto.jpg", mimeType: "image/jpeg", buffer: await foto(LINK) })
     await expect(janela.getByText("O leitor não carregou")).toBeVisible()
     await expect(janela.getByText("Confira a internet")).toBeVisible()
+    expect(pedidos).toBe(1)
   })
 })

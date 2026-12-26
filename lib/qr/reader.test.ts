@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { createQrReader, ReaderUnavailableError, type ReaderAnswer, type ReaderRequest } from "./reader"
+import { createQrReader, LOAD_LIMIT_MS, ReaderUnavailableError, type ReaderAnswer, type ReaderRequest } from "./reader"
 import type { ScanRead } from "./scan-text"
 import { WHITE, blank } from "./test-pixels"
 
@@ -161,12 +161,26 @@ describe("leitor em outro processo", () => {
     expect(workers[0].terminated).toBe(true)
   })
 
-  it("no limite de tempo, avisa se o leitor nem chegou a carregar", async () => {
+  it("avisa se o leitor passa do limite dele e não carrega", async () => {
     vi.useFakeTimers()
     const { reader } = setup()
     const read = expect(reader.read(task(), 1000)).rejects.toBeInstanceOf(ReaderUnavailableError)
-    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS)
     await read
+  })
+
+  it("o limite da foto só conta depois que o leitor carrega", async () => {
+    vi.useFakeTimers()
+    const { reader, workers } = setup()
+    const read = reader.read(task(), 1000)
+    await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS - 1)
+    expect(workers[0].terminated).toBe(false)
+    workers[0].load()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(workers[0].terminated).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await read).toBeNull()
+    expect(workers).toHaveLength(1)
   })
 
   it("cancelar enquanto o leitor carrega guarda o download e descarta só a leitura", async () => {
@@ -188,7 +202,7 @@ describe("leitor em outro processo", () => {
     vi.useFakeTimers()
     const { reader, workers } = setup()
     const lost = expect(reader.read(task(), 1000)).rejects.toBeInstanceOf(ReaderUnavailableError)
-    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS)
     await lost
     void reader.read(task())
     workers[1].load()

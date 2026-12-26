@@ -72,7 +72,14 @@ export function useImageReader(aberto: boolean, reader: QrReader, onRead: (read:
 
       try {
         const readDrawn = async () => reader.read({ kind: "photo", image: await drawnPhoto(url) }, PHOTO_LIMIT_MS)
-        const read = await (HAS_OFFSCREEN_CANVAS ? reader.read({ kind: "photo", image: file }, PHOTO_LIMIT_MS).catch(readDrawn) : readDrawn())
+        const readWhole = () =>
+          reader.read({ kind: "photo", image: file }, PHOTO_LIMIT_MS).catch((error: unknown) => {
+            if (error instanceof ReaderUnavailableError) {
+              throw error
+            }
+            return readDrawn()
+          })
+        const read = await (HAS_OFFSCREEN_CANVAS ? readWhole() : readDrawn())
         if (isCancelled()) {
           return null
         }

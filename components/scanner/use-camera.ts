@@ -86,6 +86,7 @@ export function useCamera({ aberto, reader, camera, onCameraChange, startNow, pr
 
   const openGate = useEffectEvent(() => createRepeatGate(previousText))
   const openDefault = useEffectEvent(() => change(DEFAULT_CAMERA))
+  const forgetChoice = useEffectEvent(() => onCameraChange(DEFAULT_CAMERA))
   const deliver = useEffectEvent((read: ScanRead) => onRead(read))
 
   useEffect(() => {
@@ -210,11 +211,17 @@ export function useCamera({ aberto, reader, camera, onCameraChange, startNow, pr
         request = requestAnimationFrame(loop)
       } catch (error) {
         const failure = cameraFailureFrom(error instanceof DOMException ? error.name : undefined)
-        if (failure === "notFound" && session.camera.kind === "device" && !stopped) {
-          openDefault()
-        } else {
-          fail(failure)
+        if (stopped) {
+          return
         }
+        if (failure === "notFound" && session.camera.kind === "device") {
+          openDefault()
+          return
+        }
+        if (failure !== "denied") {
+          forgetChoice()
+        }
+        fail(failure)
       }
     }
 

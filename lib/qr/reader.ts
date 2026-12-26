@@ -22,10 +22,12 @@ export interface QrReader {
 interface Waiting {
   resolve: (read: ScanRead | null) => void
   reject: (error: Error) => void
-  timer: ReturnType<typeof setTimeout> | undefined
+  limitMs: number | undefined
+  timer?: ReturnType<typeof setTimeout>
 }
 
 export const PHOTO_LIMIT_MS = 12_000
+export const LOAD_LIMIT_MS = 45_000
 
 export class ReaderUnavailableError extends Error {
   override name = "ReaderUnavailableError"
@@ -72,16 +74,25 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
     settleAll(settle)
   }
 
+  const giveUp = () => stop((entry) => entry.resolve(null))
+  const failToLoad = () => stop((entry) => entry.reject(new ReaderUnavailableError()))
+
+  const watch = (id: number, expire: () => void, ownLimitMs?: number) => {
+    const entry = waiting.get(id)
+    if (entry?.limitMs !== undefined) {
+      clearTimeout(entry.timer)
+      entry.timer = setTimeout(expire, ownLimitMs ?? entry.limitMs)
+    }
+  }
+
   const send = (request: ReaderRequest) => {
+    watch(request.id, giveUp)
     try {
       worker?.postMessage(request, transferOf(request))
     } catch (cause) {
       take(request.id)?.reject(new ReaderUnavailableError("worker", { cause }))
     }
   }
-
-  const giveUp = () => stop((entry) => entry.resolve(null))
-  const expire = () => (loaded ? giveUp() : stop((entry) => entry.reject(new ReaderUnavailableError())))
 
   const start = () => {
     loaded = false
@@ -98,7 +109,7 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
     })
     created.addEventListener("error", (event) => {
       event.preventDefault()
-      stop((entry) => entry.reject(new ReaderUnavailableError()))
+      failToLoad()
     })
     return created
   }
@@ -113,10 +124,11 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
           reject(new ReaderUnavailableError("worker", { cause }))
           return
         }
-        waiting.set(request.id, { resolve, reject, timer: limitMs === undefined ? undefined : setTimeout(expire, limitMs) })
+        waiting.set(request.id, { resolve, reject, limitMs })
         if (loaded) {
           send(request)
         } else {
+          watch(request.id, failToLoad, LOAD_LIMIT_MS)
           held.push(request)
         }
       }),
