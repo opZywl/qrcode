@@ -8,6 +8,7 @@ import { ImagePanel } from "@/components/scanner/image-panel"
 import { ScanHistory } from "@/components/scanner/scan-history"
 import { ScanResult } from "@/components/scanner/scan-result"
 import { useImageReader } from "@/components/scanner/use-image-reader"
+import { useQrReader } from "@/components/scanner/use-qr-reader"
 import { useScanFeedback } from "@/components/scanner/use-scan-feedback"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -69,7 +70,8 @@ function ScannerBody({
     [notify],
   )
 
-  const image = useImageReader(aberto, register)
+  const reader = useQrReader()
+  const image = useImageReader(aberto, reader, register)
   const { readFile } = image
 
   const receiveFile = useCallback(
@@ -185,6 +187,7 @@ function ScannerBody({
             ) : (
               <CameraPanel
                 aberto={aberto}
+                reader={reader}
                 camera={camera}
                 onCameraChange={onCameraChange}
                 startNow={readAnother}

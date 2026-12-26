@@ -5,14 +5,18 @@ import { Eraser, History, LayoutGrid, QrCode, ScanLine, type LucideIcon } from "
 import type { ResetDialogKind } from "@/components/dialog/dialog-reset"
 import type { ScannerTab } from "@/components/dialog/dialog-scanner"
 import { useLanguage } from "@/components/language-provider"
-import { ContentForm } from "@/components/qr-code/content-form"
+import { ContentForm, otherFieldsPart } from "@/components/qr-code/content-form"
 import { GeneratorHeader } from "@/components/qr-code/generator-header"
 import { NightCells } from "@/components/qr-code/night-cells"
 import { OutputPanel } from "@/components/qr-code/output-panel"
-import { StylePanel } from "@/components/qr-code/style-panel"
+import { StylePanel, styleTabsPart } from "@/components/qr-code/style-panel"
 import { TypeSelector } from "@/components/qr-code/type-selector"
 import { Button } from "@/components/ui/button"
+import { languageMenuPart } from "@/components/ui/language-selector"
 import { PanelBoundary } from "@/components/ui/panel-boundary"
+import { toasterPart } from "@/components/ui/toaster"
+import { useEarlyInput } from "@/hooks/use-early-input"
+import { useIdleParts } from "@/hooks/use-idle-parts"
 import { useLazyPanel } from "@/hooks/use-lazy-panel"
 import { useQrStudio } from "@/hooks/use-qr-studio"
 import { CONTENT_TYPE_META } from "@/lib/qr/labels"
@@ -24,6 +28,7 @@ import { cn } from "@/lib/utils"
 
 const FORM_ID = "gerador"
 const SINGLE_COLUMN = "(max-width: 1023px)"
+const IDLE_PARTS = [otherFieldsPart, toasterPart, styleTabsPart, languageMenuPart]
 
 const loadScanner = () => import("@/components/dialog/dialog-scanner").then((module) => module.DialogScanner)
 const loadHistory = () => import("@/components/qr-code/history-panel").then((module) => module.HistoryPanel)
@@ -56,6 +61,7 @@ function ActionButton({ icon: Icon, label, onOpen, onPrepare }: ActionButtonProp
 export function QrGenerator({ siteUrl }: { siteUrl: string }) {
   const { t, localeTag } = useLanguage()
   const studio = useQrStudio(siteUrl)
+  useIdleParts(IDLE_PARTS)
   const scanner = useLazyPanel(loadScanner)
   const history = useLazyPanel(loadHistory)
   const settings = useLazyPanel(loadSettings)
@@ -68,6 +74,7 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
   const { conteudo, gerado, tipo } = studio
   const vez = gerado?.vez
   const chamarGerar = studio.podeGerar && studio.palco.estado !== "pronto"
+  useEarlyInput(formRef, studio.adotarDigitado)
 
   useEffect(() => {
     if (!vez) {

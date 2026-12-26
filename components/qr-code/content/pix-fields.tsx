@@ -7,7 +7,8 @@ import type { TranslationValue } from "@/lib/i18n"
 import { PAYLOAD_ERROR_MESSAGES } from "@/lib/qr/payload-messages"
 import { PIX_CITY_MAX, PIX_NAME_MAX, formatPixKey, pixDescriptionLimit, readPixKey, toPixText, type PixKeyType } from "@/lib/qr/pix"
 import { PIX_KEY_CHOICES, type PixTipoChave } from "@/lib/qr/types"
-import { ChoiceField, FieldPair, FieldStack, TextField, Warning, type ContentFieldsProps } from "./fields"
+import { ChoiceField } from "./choice-fields"
+import { FieldPair, FieldStack, TextField, Warning, type ContentFieldsProps } from "./fields"
 
 const CHOICE_LABELS: Record<PixTipoChave, TranslationValue> = {
   auto: { pt: "Descobrir sozinho", en: "Detect automatically", es: "Detectar automáticamente" },

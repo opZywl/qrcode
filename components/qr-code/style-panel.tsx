@@ -5,19 +5,17 @@ import { ChevronRight, Frame, Image as ImageIcon, ImagePlus, Palette, RefreshCw,
 import { useLanguage } from "@/components/language-provider"
 import { CompactStage } from "@/components/qr-code/stage"
 import { Button } from "@/components/ui/button"
+import { PartSlot } from "@/components/ui/part-slot"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { useQrScene } from "@/hooks/use-qr-scene"
 import type { QrStudio } from "@/hooks/use-qr-studio"
 import type { TranslationValue } from "@/lib/i18n"
+import { createPart } from "@/lib/part"
 import { hasBackground, hasFrame, hasLogo, isDefaultAppearance } from "@/lib/qr/look"
 import { cn } from "@/lib/utils"
-import { BackgroundTab } from "./style/background-tab"
-import { ColorsTab } from "./style/colors-tab"
-import { FrameTab } from "./style/frame-tab"
-import { LogoTab } from "./style/logo-tab"
 import { LooksTab } from "./style/looks-tab"
-import { ShapeTab } from "./style/shape-tab"
+import type { OtherStyleTab } from "./style/other-tabs"
 
 interface StylePanelProps {
   studio: QrStudio
@@ -25,7 +23,9 @@ interface StylePanelProps {
   onReset: () => void
 }
 
-type StyleTab = "visuais" | "cores" | "formato" | "logo" | "fundo" | "moldura"
+type StyleTab = "visuais" | OtherStyleTab
+
+export const styleTabsPart = createPart(() => import("./style/other-tabs").then((module) => module.OtherTabs))
 
 const TABS: readonly { id: StyleTab; icon: LucideIcon; label: TranslationValue }[] = [
   { id: "visuais", icon: SwatchBook, label: { pt: "Visuais", en: "Looks", es: "Estilos" } },
@@ -52,7 +52,7 @@ export function StylePanel({ studio, exemplo, onReset }: StylePanelProps) {
   const desktop = useMediaQuery(DESKTOP)
   const [escolha, setEscolha] = useState<boolean | null>(null)
   const [aba, setAba] = useState<StyleTab>("visuais")
-  const { aparencia, enviando, mudarAparencia, visual } = studio
+  const { aparencia, mudarAparencia, visual } = studio
   const { nivel } = useQrScene(studio.palco.valor, visual)
   const aberto = escolha ?? desktop
   const emUso: Partial<Record<StyleTab, boolean>> = { logo: hasLogo(aparencia), fundo: hasBackground(aparencia), moldura: hasFrame(aparencia) }
@@ -139,32 +139,11 @@ export function StylePanel({ studio, exemplo, onReset }: StylePanelProps) {
                   onApagar={studio.apagarModelo}
                 />
               </TabsContent>
-              <TabsContent value="cores" className="animate-surge rounded-lg">
-                <ColorsTab aparencia={aparencia} onChange={mudarAparencia} />
-              </TabsContent>
-              <TabsContent value="formato" className="animate-surge rounded-lg">
-                <ShapeTab aparencia={aparencia} nivelUsado={nivel} onChange={mudarAparencia} />
-              </TabsContent>
-              <TabsContent value="logo" className="animate-surge rounded-lg">
-                <LogoTab
-                  aparencia={aparencia}
-                  enviando={enviando.logo}
-                  onChange={mudarAparencia}
-                  onFile={(file) => void studio.enviarImagem("logo", file)}
-                  onRemove={() => studio.tirarImagem("logo")}
-                />
-              </TabsContent>
-              <TabsContent value="fundo" className="animate-surge rounded-lg">
-                <BackgroundTab
-                  imagem={aparencia.imagemFundo}
-                  enviando={enviando.fundo}
-                  onFile={(file) => void studio.enviarImagem("fundo", file)}
-                  onRemove={() => studio.tirarImagem("fundo")}
-                />
-              </TabsContent>
-              <TabsContent value="moldura" className="animate-surge rounded-lg">
-                <FrameTab aparencia={aparencia} onChange={mudarAparencia} />
-              </TabsContent>
+              {aba === "visuais" ? null : (
+                <TabsContent value={aba} className="animate-surge rounded-lg">
+                  <PartSlot part={styleTabsPart} props={{ aba, studio, nivel }} />
+                </TabsContent>
+              )}
             </Tabs>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { chromium } from "playwright-core"
+import { chromium } from "@playwright/test"
 import sharp from "sharp"
 
 const SIGNATURE = "lucas-lima.xyz"

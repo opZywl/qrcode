@@ -12,7 +12,7 @@ export interface ScanChunk {
 
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/
 
-export function decodeBytes(bytes: readonly number[]): { text: string; legible: boolean } {
+export function decodeBytes(bytes: ArrayLike<number>): { text: string; legible: boolean } {
   const data = Uint8Array.from(bytes)
   try {
     return { text: new TextDecoder("utf-8", { fatal: true }).decode(data), legible: true }

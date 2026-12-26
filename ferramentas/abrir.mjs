@@ -10,8 +10,9 @@ const RAIZ = resolve(import.meta.dirname, "..")
 const REGISTRO = join(RAIZ, "dev.log")
 const NEXT = join("node_modules", "next", "dist", "bin", "next")
 const PORTA_PADRAO = 3000
-const MODOS = { dev: "modo de desenvolvimento", prod: "versão final", check: "checagens" }
-const PASSOS = { dev: 4, prod: 5, check: 7 }
+const MODOS = { dev: "modo de desenvolvimento", prod: "versão final", check: "checagens", telas: "testes de tela" }
+const PASSOS = { dev: 4, prod: 5, check: 7, telas: 5 }
+const SEM_ABRIR = { check: checar, telas: testarTelas }
 const ENDERECOS = ["/", "/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/opengraph-image.png"]
 const NPM = "npm"
 
@@ -70,13 +71,14 @@ async function falhar(erro) {
   process.exit(1)
 }
 
-async function executar(comando) {
+async function executar(comando, aoVivo = false) {
   const filho = spawn(comando, { shell: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" } })
   let saida = ""
   for (const fluxo of [filho.stdout, filho.stderr]) {
     fluxo.setEncoding("utf8").on("data", (texto) => {
       anotar(texto)
       saida += texto
+      if (aoVivo) process.stdout.write(texto)
     })
   }
   const [codigo] = await once(filho, "close")
@@ -132,10 +134,10 @@ async function instalar() {
   nota(`Instaladas em ${duracao(inicio)}.`)
 }
 
-async function rodar(comando, motivo) {
+async function rodar(comando, motivo, aoVivo = false) {
   const inicio = performance.now()
-  const { codigo, linhas } = await executar(comando)
-  if (codigo) throw new Falha(motivo, linhas.slice(-25))
+  const { codigo, linhas } = await executar(comando, aoVivo)
+  if (codigo) throw new Falha(motivo, aoVivo ? [] : linhas.slice(-25))
   nota(`Certo em ${duracao(inicio)}.`)
 }
 
@@ -219,6 +221,7 @@ const ajuda = () =>
   dev.cmd            sobe o site em modo de desenvolvimento, com recarga ao salvar
   dev.cmd prod       compila e serve a versão final
   dev.cmd check      confere tipos, lint, testes, build e npm audit, sem abrir nada
+  dev.cmd telas      testa as telas no Chromium, no Firefox e no Safari
   dev.cmd dev 4000   usa outra porta (vale para prod também)
   dev.cmd ajuda      mostra esta explicação
 
@@ -243,6 +246,19 @@ async function checar() {
   resultado(verde, "OK", "Tudo certo. Pode enviar.")
 }
 
+async function testarTelas() {
+  etapa("Conferindo as dependências")
+  await instalar()
+  etapa("Navegadores de teste")
+  nota("Na primeira vez, o download passa de 250 MB. Depois, usa os mesmos.")
+  await rodar("npx --no-install playwright install --only-shell chromium firefox webkit", "Os navegadores de teste não baixaram.")
+  etapa("Compilando a versão final")
+  await rodar(`${NPM} run build`, "O build falhou.")
+  etapa("Testando no computador e no celular")
+  await rodar("npx --no-install playwright test", "Há tela com problema. As imagens estão na pasta test-results.", true)
+  resultado(verde, "OK", "Todas as telas passaram.")
+}
+
 async function principal() {
   const pedido = (process.argv[2] ?? "dev").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
   if (["ajuda", "help", "/?", "-h", "--help"].includes(pedido)) return ajuda()
@@ -253,8 +269,9 @@ async function principal() {
   process.chdir(RAIZ)
 
   diga(`\n  ${forte("Gerador QR Code ¥$")} (${MODOS[pedido]})`)
-  etapa(pedido === "check" ? "Conferindo o Node.js" : "Conferindo o Node.js e a porta")
-  const { porta, aberto } = pedido === "check" ? { porta: 0, aberto: false } : await escolherPorta(pedido, pedida)
+  const semAbrir = SEM_ABRIR[pedido]
+  etapa(semAbrir ? "Conferindo o Node.js" : "Conferindo o Node.js e a porta")
+  const { porta, aberto } = semAbrir ? { porta: 0, aberto: false } : await escolherPorta(pedido, pedida)
   const endereco = `http://localhost:${porta}`
   if (aberto) {
     resultado(verde, "OK", `O gerador já estava aberto em ${forte(endereco)}`)
@@ -266,7 +283,7 @@ async function principal() {
 
   gravando = true
   anotar(`Gerador QR Code, ${MODOS[pedido]}, ${new Date().toLocaleString("pt-BR")}, Node.js ${process.versions.node}\n`, writeFileSync)
-  if (pedido === "check") return checar()
+  if (semAbrir) return semAbrir()
 
   etapa("Conferindo as dependências")
   await instalar()

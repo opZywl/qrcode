@@ -18,9 +18,9 @@ function AlertDialogContent({
   const focus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus })
   return (
     <AlertDialogPrimitive.Portal>
-      <AlertDialogPrimitive.Overlay className={overlayClassName} />
+      <AlertDialogPrimitive.Overlay className={cn(overlayClassName, "z-52")} />
       <AlertDialogPrimitive.Content
-        className={cn(surfaceClassName, "gap-4 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-6", className)}
+        className={cn(surfaceClassName, "z-53 gap-4 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-w-md sm:p-6", className)}
         {...focus}
         {...props}
       />

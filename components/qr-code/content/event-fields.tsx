@@ -1,7 +1,8 @@
 "use client"
 
 import { useLanguage } from "@/components/language-provider"
-import { CheckField, FieldPair, FieldStack, TextAreaField, TextField, type ContentFieldsProps } from "./fields"
+import { CheckField } from "./choice-fields"
+import { FieldPair, FieldStack, TextAreaField, TextField, type ContentFieldsProps } from "./fields"
 
 export function EventFields(form: ContentFieldsProps) {
   const { t } = useLanguage()

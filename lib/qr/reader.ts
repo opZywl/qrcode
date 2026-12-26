@@ -1,0 +1,100 @@
+import type { PixelImage } from "./scan"
+import type { ScanRead } from "./scan-text"
+
+export type ReaderImage = ImageBitmap | PixelImage
+
+export type ReaderTask =
+  | { kind: "warm" }
+  | { kind: "pixels"; image: PixelImage }
+  | { kind: "frame"; image: ReaderImage }
+  | { kind: "photo"; image: Blob | ReaderImage }
+
+export type ReaderRequest = ReaderTask & { id: number }
+
+export type ReaderAnswer = { id: number; read: ScanRead | null } | { id: number; failed: true }
+
+export interface QrReader {
+  read: (task: ReaderTask, limitMs?: number) => Promise<ScanRead | null>
+  cancel: () => void
+  close: () => void
+}
+
+interface Waiting {
+  resolve: (read: ScanRead | null) => void
+  reject: (error: Error) => void
+  timer: ReturnType<typeof setTimeout> | undefined
+}
+
+export const PHOTO_LIMIT_MS = 12_000
+
+function openWorker(): Worker {
+  return new Worker(new URL("../../workers/qr-reader.ts", import.meta.url), { type: "module", name: "qr-reader" })
+}
+
+function transferOf(task: ReaderTask): Transferable[] {
+  if (task.kind === "warm" || task.image instanceof Blob) {
+    return []
+  }
+  return ["data" in task.image ? task.image.data.buffer : task.image]
+}
+
+export function createQrReader(open: () => Worker = openWorker): QrReader {
+  const waiting = new Map<number, Waiting>()
+  let worker: Worker | null = null
+  let lastId = 0
+
+  const take = (id: number) => {
+    const entry = waiting.get(id)
+    waiting.delete(id)
+    clearTimeout(entry?.timer)
+    return entry
+  }
+
+  const stop = (settle: (entry: Waiting) => void) => {
+    worker?.terminate()
+    worker = null
+    for (const id of [...waiting.keys()]) {
+      const entry = take(id)
+      if (entry) {
+        settle(entry)
+      }
+    }
+  }
+
+  const giveUp = () => stop((entry) => entry.resolve(null))
+
+  const start = () => {
+    const created = open()
+    created.addEventListener("message", ({ data }: MessageEvent<ReaderAnswer>) => {
+      const entry = take(data.id)
+      if ("failed" in data) {
+        entry?.reject(new Error("reader"))
+      } else {
+        entry?.resolve(data.read)
+      }
+    })
+    created.addEventListener("error", () => stop((entry) => entry.reject(new Error("worker"))))
+    return created
+  }
+
+  return {
+    read: (task, limitMs) =>
+      new Promise((resolve, reject) => {
+        const id = ++lastId
+        try {
+          worker ??= start()
+          worker.postMessage({ ...task, id } satisfies ReaderRequest, transferOf(task))
+        } catch (error) {
+          reject(error)
+          return
+        }
+        waiting.set(id, { resolve, reject, timer: limitMs === undefined ? undefined : setTimeout(giveUp, limitMs) })
+      }),
+    cancel: () => {
+      if (waiting.size > 0) {
+        giveUp()
+      }
+    },
+    close: giveUp,
+  }
+}

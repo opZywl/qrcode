@@ -1,50 +1,35 @@
 "use client"
 
+import { createElement, useState } from "react"
 import { useLanguage } from "@/components/language-provider"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { LANGUAGES, isAppLanguage, type AppLanguage } from "@/lib/i18n"
+import { LanguageButton } from "@/components/ui/language-button"
+import { toast } from "@/hooks/use-toast"
+import { MESSAGES } from "@/lib/messages"
+import { createPart, usePart } from "@/lib/part"
 
-const NAMES: Record<AppLanguage, string> = { pt: "Português", en: "English", es: "Español" }
+export const languageMenuPart = createPart(() => import("./language-menu").then((module) => module.LanguageMenu))
 
-export function LanguageSelector({ className }: { className?: string }) {
-  const { language, setLanguage, t } = useLanguage()
-  const label = t({ pt: "Idioma: português", en: "Language: English", es: "Idioma: español" })
+export function LanguageSelector() {
+  const { t } = useLanguage()
+  const Menu = usePart(languageMenuPart)
+  const [pedido, setPedido] = useState(false)
 
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" size="icon" className={className} aria-label={label} title={label}>
-          <span aria-hidden className="text-[13px] leading-none font-bold">
-            {language.toUpperCase()}
-          </span>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuRadioGroup
-          value={language}
-          onValueChange={(value) => {
-            if (isAppLanguage(value)) {
-              setLanguage(value)
-            }
-          }}
-        >
-          {LANGUAGES.map((code) => (
-            <DropdownMenuRadioItem key={code} value={code} lang={code}>
-              <span aria-hidden className="w-6 font-mono text-xs text-muted-foreground">
-                {code.toUpperCase()}
-              </span>
-              {NAMES[code]}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+  const preparar = () => {
+    languageMenuPart.prepare().catch(() => undefined)
+  }
+
+  const abrir = async () => {
+    try {
+      await languageMenuPart.prepare()
+      setPedido(true)
+    } catch {
+      toast({ variant: "destructive", title: t(MESSAGES.panelFailedTitle), description: t(MESSAGES.panelFailed) })
+    }
+  }
+
+  return Menu && pedido ? (
+    createElement(Menu)
+  ) : (
+    <LanguageButton aria-haspopup="menu" aria-expanded={false} onClick={() => void abrir()} onPointerEnter={preparar} onFocus={preparar} />
   )
 }

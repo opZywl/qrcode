@@ -5,6 +5,7 @@ import { useLanguage } from "@/components/language-provider"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/hooks/use-toast"
 import type { TranslationValue } from "@/lib/i18n"
+import type { QrReader } from "@/lib/qr/reader"
 import type { CameraChoice, CameraFailure } from "@/lib/qr/scan-camera"
 import type { ScanRead } from "@/lib/qr/scan-text"
 import { cn } from "@/lib/utils"
@@ -12,6 +13,7 @@ import { useCamera } from "./use-camera"
 
 interface CameraPanelProps {
   aberto: boolean
+  reader: QrReader
   camera: CameraChoice
   onCameraChange: (camera: CameraChoice) => void
   startNow: boolean
@@ -47,6 +49,7 @@ const HANDLES = ["-top-1 -left-1", "-top-1 -right-1", "-bottom-1 -left-1", "-rig
 
 export function CameraPanel({
   aberto,
+  reader,
   camera,
   onCameraChange,
   startNow,
@@ -60,6 +63,7 @@ export function CameraPanel({
   const { t } = useLanguage()
   const { videoRef, status, start, switchCamera, toggleTorch, torchOn, hasTorch, canSwitch, repeated } = useCamera({
     aberto,
+    reader,
     camera,
     onCameraChange,
     startNow,

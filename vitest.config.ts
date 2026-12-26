@@ -9,9 +9,14 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["lib/**/*.test.ts", "app/**/*.test.ts"],
+    include: ["lib/**/*.test.ts", "app/**/*.test.ts", "tests/*.test.ts"],
     env: {
       TZ: "America/Sao_Paulo",
+    },
+    coverage: {
+      include: ["lib/**/*.ts", "app/**/*.ts"],
+      exclude: ["**/*.test.ts", "lib/qr/test-*.ts"],
+      reporter: ["text", "html"],
     },
   },
 })

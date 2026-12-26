@@ -1,27 +1,21 @@
 "use client"
 
-import { useLanguage } from "@/components/language-provider"
-import { Toast, ToastClose, ToastDescription, ToastProvider, ToastTitle, ToastViewport } from "@/components/ui/toast"
+import { createElement, useEffect } from "react"
 import { useToast } from "@/hooks/use-toast"
+import { createPart, usePart } from "@/lib/part"
+
+export const toasterPart = createPart(() => import("./toaster-view").then((module) => module.ToasterView))
 
 export function Toaster() {
+  const View = usePart(toasterPart)
   const { toasts } = useToast()
-  const { t } = useLanguage()
-  const closeLabel = t({ pt: "Fechar aviso", en: "Close notice", es: "Cerrar aviso" })
+  const temAviso = toasts.length > 0
 
-  return (
-    <ToastProvider duration={5000} label={t({ pt: "Aviso", en: "Notice", es: "Aviso" })}>
-      {toasts.map(({ id, title, description, action, ...props }) => (
-        <Toast key={id} {...props}>
-          <div className="grid min-w-0 gap-0.5">
-            {title ? <ToastTitle>{title}</ToastTitle> : null}
-            {description ? <ToastDescription>{description}</ToastDescription> : null}
-          </div>
-          {action}
-          <ToastClose aria-label={closeLabel} />
-        </Toast>
-      ))}
-      <ToastViewport />
-    </ToastProvider>
-  )
+  useEffect(() => {
+    if (temAviso) {
+      toasterPart.prepare().catch(() => undefined)
+    }
+  }, [temAviso])
+
+  return View ? createElement(View) : null
 }

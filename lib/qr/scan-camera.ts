@@ -5,7 +5,7 @@ export type CameraFacing = "user" | "environment"
 export type CameraChoice = { kind: "facing"; facing: CameraFacing } | { kind: "device"; deviceId: string }
 
 export const DEFAULT_CAMERA: CameraChoice = { kind: "facing", facing: "environment" }
-export const CAMERA_SCAN_INTERVAL_MS = 125
+export const CAMERA_SCAN_INTERVAL_MS = 80
 export const REPEAT_WINDOW_MS = 2000
 
 export function cameraFailureFrom(errorName: string | undefined): CameraFailure {

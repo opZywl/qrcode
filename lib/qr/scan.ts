@@ -23,7 +23,7 @@ export type ImageScanResult = { status: "found"; read: ScanRead } | { status: "n
 export interface ImageScanOptions {
   width: number
   height: number
-  render: (region: ScanRegion) => PixelImage | null
+  render: (region: ScanRegion) => PixelImage
   isCancelled?: () => boolean
   now?: () => number
   pause?: () => Promise<void>
@@ -32,8 +32,9 @@ export interface ImageScanOptions {
 
 export const MAX_SCAN_FILE_BYTES = 10 * 1024 * 1024
 export const IMAGE_SCAN_LIMIT_MS = 6000
-export const CAMERA_FRAME_SIZE = 640
+export const CAMERA_FRAME_SIZE = 960
 
+export const PHOTO_SIZES = [1600, 960, 4096]
 const WHOLE_SIZES = [1000, 600]
 const CROP_FRACTIONS = [1 / 2, 1 / 3, 1 / 4, 1 / 6]
 const CROP_OUTPUT_SIZE = 800
@@ -92,6 +93,16 @@ function scaledRegion(x: number, y: number, width: number, height: number, scale
   }
 }
 
+export function wholeRegion(width: number, height: number, scale: number): ScanRegion {
+  return scaledRegion(0, 0, width, height, scale)
+}
+
+export function planPhotoRegions(width: number, height: number): ScanRegion[] {
+  const largest = Math.max(width, height)
+  const sides = new Set(PHOTO_SIZES.map((side) => Math.min(side, largest)))
+  return [...sides].map((side) => wholeRegion(width, height, side / largest))
+}
+
 function tileStarts(length: number, tile: number): number[] {
   if (tile >= length) {
     return [0]
@@ -106,7 +117,7 @@ export function planImageRegions(width: number, height: number): ScanRegion[] {
   if (largest * MAX_UPSCALE <= CROP_OUTPUT_SIZE) {
     scales.add(MAX_UPSCALE)
   }
-  const regions = [...scales].map((scale) => scaledRegion(0, 0, width, height, scale))
+  const regions = [...scales].map((scale) => wholeRegion(width, height, scale))
 
   for (const fraction of CROP_FRACTIONS) {
     const side = Math.ceil(largest * fraction)
@@ -128,7 +139,7 @@ export function planImageRegions(width: number, height: number): ScanRegion[] {
 export function planCameraRegion(width: number, height: number, frame: number): ScanRegion {
   const largest = Math.max(width, height)
   if (frame % 2 === 0) {
-    return scaledRegion(0, 0, width, height, Math.min(1, CAMERA_FRAME_SIZE / largest))
+    return wholeRegion(width, height, Math.min(1, CAMERA_FRAME_SIZE / largest))
   }
   const side = Math.min(width, height, Math.round(largest * 0.6))
   return scaledRegion(
@@ -158,8 +169,7 @@ export async function scanImage({
     if (now() >= deadline) {
       break
     }
-    const pixels = render(region)
-    const read = pixels && readPixels(pixels)
+    const read = readPixels(render(region))
     if (read) {
       return { status: "found", read }
     }

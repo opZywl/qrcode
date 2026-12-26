@@ -5,7 +5,8 @@ import { useLanguage } from "@/components/language-provider"
 import type { TranslationValue } from "@/lib/i18n"
 import { SERVICE_NAMES, isOtherService, mediaService, needsStore, type LinkService } from "@/lib/qr/stores"
 import { APPSTORE_PLATFORMS, MEDIA_TYPES, MEETING_TYPES, type AppstorePlataforma, type SpotifyTipo } from "@/lib/qr/types"
-import { ChoiceField, FieldStack, TextField, Warning, type ContentFieldsProps, type TextFieldName } from "./fields"
+import { ChoiceField } from "./choice-fields"
+import { FieldStack, TextField, Warning, type ContentFieldsProps, type TextFieldName } from "./fields"
 
 const APPSTORE_LABELS: Record<AppstorePlataforma, TranslationValue> = {
   ios: { pt: "iOS (App Store)", en: "iOS (App Store)", es: "iOS (App Store)" },

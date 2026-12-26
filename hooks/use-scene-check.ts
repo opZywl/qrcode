@@ -13,7 +13,7 @@ export function useSceneCheck(scene: QrScene | null, valor: string, pronto: bool
     }
     let cancelled = false
     const timer = window.setTimeout(async () => {
-      const check = await checkScene(scene, valor)
+      const check = await checkScene(scene, valor, () => cancelled)
       if (!cancelled) {
         setResult({ scene, valor, check })
       }

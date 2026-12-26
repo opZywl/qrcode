@@ -19,7 +19,7 @@ export function PanelBoundary({ onClose, children }: PanelBoundaryProps) {
       fallback={(tentarDeNovo) => (
         <div
           role="alert"
-          className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border border-erro/50 bg-popover p-4 text-sm"
+          className="fixed inset-x-4 bottom-4 z-60 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border border-erro/50 bg-popover p-4 text-sm"
         >
           <p>{t(MESSAGES.panelCrashed)}</p>
           <Button

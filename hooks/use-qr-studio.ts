@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { useLanguage } from "@/components/language-provider"
 import { fieldId, type ChangeContentField } from "@/components/qr-code/content/fields"
-import { undoAction } from "@/components/ui/undo-action"
+import type { EarlyInput } from "@/hooks/use-early-input"
 import { changeLibrary, useQrLibrary } from "@/hooks/use-qr-library"
 import { toast } from "@/hooks/use-toast"
 import type { TranslationValue } from "@/lib/i18n"
@@ -160,6 +160,15 @@ export function useQrStudio(siteUrl: string) {
     setDraft((current) => ({ ...current, conteudo: { ...current.conteudo, [field]: value }, erro: null }))
   }, [])
 
+  const adotarDigitado = useCallback(({ texto, tipo: marcado }: EarlyInput) => {
+    setDraft((current) => {
+      const novoTipo = marcado ?? current.tipo
+      return novoTipo === current.tipo && texto === current.conteudo.inputUrl
+        ? current
+        : { ...current, tipo: novoTipo, conteudo: { ...current.conteudo, inputUrl: texto } }
+    })
+  }, [])
+
   const mudarTipo = useCallback((next: TipoConteudoQR) => {
     setDraft((current) => ({ ...current, tipo: next, erro: null }))
   }, [])
@@ -254,7 +263,7 @@ export function useQrStudio(siteUrl: string) {
         )
       mostrar("")
       if (imagem) {
-        toast({ title: t(MESSAGES.imageRemovedTitle), action: undoAction(t(MESSAGES.undo), () => mostrar(imagem)) })
+        toast({ title: t(MESSAGES.imageRemovedTitle), action: { label: t(MESSAGES.undo), onClick: () => mostrar(imagem) } })
       }
     },
     [aparencia.imagemFundo, aparencia.logoDataUri, mudarAparencia, t],
@@ -418,7 +427,7 @@ export function useQrStudio(siteUrl: string) {
       toast({
         title: t(MESSAGES.templateAppliedTitle),
         description: modelo.name,
-        action: undoAction(t(MESSAGES.undo), () => setDraft((current) => ({ ...current, aparencia: anterior }))),
+        action: { label: t(MESSAGES.undo), onClick: () => setDraft((current) => ({ ...current, aparencia: anterior })) },
       })
     },
     [aparencia, cancelarEnvios, t],
@@ -435,9 +444,12 @@ export function useQrStudio(siteUrl: string) {
       toast({
         title: t(MESSAGES.templateRemovedTitle),
         description: modelo.name,
-        action: undoAction(t(MESSAGES.undo), () => {
-          salvar((current) => ({ ...current, templatesVisuais: putBack(current.templatesVisuais, modelo, posicao) }))
-        }),
+        action: {
+          label: t(MESSAGES.undo),
+          onClick: () => {
+            salvar((current) => ({ ...current, templatesVisuais: putBack(current.templatesVisuais, modelo, posicao) }))
+          },
+        },
       })
     },
     [library.templatesVisuais, salvar, t],
@@ -491,6 +503,7 @@ export function useQrStudio(siteUrl: string) {
     erro,
     palco,
     podeGerar: vivo !== null,
+    adotarDigitado,
     enviando,
     historico: library.historico,
     modelos: library.templatesVisuais,

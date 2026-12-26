@@ -4,7 +4,8 @@ import { useState } from "react"
 import { Eye, EyeOff } from "lucide-react"
 import { useLanguage } from "@/components/language-provider"
 import { WIFI_ENCRYPTIONS } from "@/lib/qr/types"
-import { CheckField, ChoiceField, FieldStack, TextField, type ContentFieldsProps } from "./fields"
+import { CheckField, ChoiceField } from "./choice-fields"
+import { FieldStack, TextField, type ContentFieldsProps } from "./fields"
 
 export function WifiFields(form: ContentFieldsProps) {
   const { t } = useLanguage()

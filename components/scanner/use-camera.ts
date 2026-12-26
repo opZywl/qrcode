@@ -1,7 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
-import { planCameraRegion, readPixels } from "@/lib/qr/scan"
+import type { QrReader } from "@/lib/qr/reader"
+import { createRegionCanvas, regionImage } from "@/lib/qr/render-region"
+import { planCameraRegion } from "@/lib/qr/scan"
 import {
   CAMERA_SCAN_INTERVAL_MS,
   cameraConstraints,
@@ -13,12 +15,12 @@ import {
   type CameraFailure,
 } from "@/lib/qr/scan-camera"
 import type { ScanRead } from "@/lib/qr/scan-text"
-import { renderRegion } from "./render-region"
 
 export type CameraStatus = "idle" | "starting" | "active" | CameraFailure
 
 interface UseCameraOptions {
   aberto: boolean
+  reader: QrReader
   camera: CameraChoice
   onCameraChange: (camera: CameraChoice) => void
   startNow: boolean
@@ -49,7 +51,7 @@ async function cameraAlreadyAllowed(): Promise<boolean> {
   }
 }
 
-export function useCamera({ aberto, camera, onCameraChange, startNow, previousText, onRead }: UseCameraOptions) {
+export function useCamera({ aberto, reader, camera, onCameraChange, startNow, previousText, onRead }: UseCameraOptions) {
   const [session, setSession] = useState<Session | null>(() => (startNow ? { id: 1, camera } : null))
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [torchSession, setTorchSession] = useState<number | null>(null)
@@ -104,7 +106,7 @@ export function useCamera({ aberto, camera, onCameraChange, startNow, previousTe
     }
 
     const { id } = session
-    const canvas = document.createElement("canvas")
+    const canvas = createRegionCanvas()
     const accept = openGate()
     let stopped = false
     let stream: MediaStream | null = null
@@ -112,6 +114,7 @@ export function useCamera({ aberto, camera, onCameraChange, startNow, previousTe
     let frame = 0
     let nextScanAt = 0
     let repeatedAt = -Infinity
+    let reading = false
 
     const release = () => {
       stopped = true
@@ -121,10 +124,20 @@ export function useCamera({ aberto, camera, onCameraChange, startNow, previousTe
       video.srcObject = null
     }
 
-    const scan = () => {
+    const fail = (failure: CameraFailure) => {
+      if (!stopped) {
+        release()
+        setOutcome({ id, status: failure, hasTorch: false, deviceIds: [] })
+      }
+    }
+
+    const scan = async () => {
       const { videoWidth, videoHeight } = video
-      const pixels = renderRegion(canvas, video, videoWidth, videoHeight, planCameraRegion(videoWidth, videoHeight, frame++))
-      const read = pixels && readPixels(pixels)
+      const image = regionImage(canvas, video, videoWidth, videoHeight, planCameraRegion(videoWidth, videoHeight, frame++))
+      const read = await reader.read({ kind: "frame", image })
+      if (stopped) {
+        return
+      }
       const now = performance.now()
       const answer = accept(read ? read.text : null, now)
       if (answer === "new" && read) {
@@ -142,20 +155,16 @@ export function useCamera({ aberto, camera, onCameraChange, startNow, previousTe
       if (stopped) {
         return
       }
-      if (time >= nextScanAt && video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth > 0) {
+      if (!reading && time >= nextScanAt && video.readyState >= video.HAVE_CURRENT_DATA && video.videoWidth > 0) {
+        reading = true
+        nextScanAt = time + CAMERA_SCAN_INTERVAL_MS
         scan()
-        nextScanAt = performance.now() + CAMERA_SCAN_INTERVAL_MS
+          .catch(() => fail("error"))
+          .finally(() => {
+            reading = false
+          })
       }
-      if (!stopped) {
-        request = requestAnimationFrame(loop)
-      }
-    }
-
-    const fail = (failure: CameraFailure) => {
-      if (!stopped) {
-        release()
-        setOutcome({ id, status: failure, hasTorch: false, deviceIds: [] })
-      }
+      request = requestAnimationFrame(loop)
     }
 
     const open = async () => {
@@ -196,7 +205,7 @@ export function useCamera({ aberto, camera, onCameraChange, startNow, previousTe
 
     void open()
     return release
-  }, [running, session])
+  }, [reader, running, session])
 
   const switchCamera = useCallback(() => {
     const next = nextCamera(camera, trackRef.current?.getSettings() ?? {}, current?.deviceIds ?? [])

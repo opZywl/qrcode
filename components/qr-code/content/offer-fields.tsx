@@ -3,7 +3,8 @@
 import { useLanguage } from "@/components/language-provider"
 import type { TranslationValue } from "@/lib/i18n"
 import { COUPON_TYPES, type CupomTipo } from "@/lib/qr/types"
-import { ChoiceField, FieldPair, FieldStack, TextAreaField, TextField, type ContentFieldsProps } from "./fields"
+import { ChoiceField } from "./choice-fields"
+import { FieldPair, FieldStack, TextAreaField, TextField, type ContentFieldsProps } from "./fields"
 
 const COUPON_LABELS: Record<CupomTipo, TranslationValue> = {
   desconto: { pt: "Desconto", en: "Discount", es: "Descuento" },
