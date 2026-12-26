@@ -45,6 +45,7 @@ const CPF_MASK_RE = /^\d{3}\.\d{3}\.\d{3}-\d{2}$/
 const PHONE_MASK_RE = /[()]|^\d{2}[\s.-]+\d{5}[\s.-]?\d{4}$/
 const AMOUNT_RES = [/^(\d+)(?:[.,](\d{1,2}))?$/, /^([1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{1,2}))?$/, /^([1-9]\d{0,2}(?:,\d{3})+)\.(\d{1,2})$/]
 const AMOUNT_LIMIT = 1e10
+const AMOUNT_RESTS = ["", "1", "01", "001", ".01", "1.01", "01.01", "001.01"]
 const SHORTEST_KEY = 11
 const ACCOUNT_MAX = 99
 
@@ -230,6 +231,10 @@ export function parsePixAmount(raw: string): string | null {
   }
   const amount = Number(`${match[1].replace(/\D/g, "")}.${match[2] ?? "0"}`)
   return amount > 0 && amount < AMOUNT_LIMIT ? amount.toFixed(2) : null
+}
+
+export function mayBecomePixAmount(raw: string): boolean {
+  return AMOUNT_RESTS.some((rest) => parsePixAmount(raw + rest) !== null)
 }
 
 export function buildPixPayload(input: PixInput): PixResult {

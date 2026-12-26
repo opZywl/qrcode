@@ -19,7 +19,9 @@ const NORTH_AMERICAN_RE = /^1[2-9]\d{9}$/
 const SPANISH_RE = /^34[5-9]\d{8}$/
 const CARRIER_RE = /^0[\s.-]*\d{2}[\s.()-]+(\d{2}[\s.()-]+(?:9[\s.-]*)?\d{4}[\s.-]*\d{4})$/
 const SHORT_RE = /^\d{3,9}$/
-const SERVICE_RE = /^0[3589]00\d{6,7}$/
+const SERVICE_RE = /^0(?:[3589]00|303)\d{6,7}$/
+const SERVICE_ABROAD_RE = /^(?:0[38]\d{8,9}|0120\d{6}|1[38]00\d{6,7}|[68]00\d{7}|01800\d{7,8})$/
+const ONE_IS_NOT_COUNTRY_RE = /^1\d+\D/
 
 export function normalizePhone(raw: string): string {
   const digits = raw.replace(/\D/g, "")
@@ -38,7 +40,7 @@ export function isBrazilianMobile(national: string): boolean {
 }
 
 function isBrazilianNumber(national: string): boolean {
-  return isBrazilianMobile(national) || (/^\d{2}[2-5]\d{7}$/.test(national) && hasValidAreaCode(national))
+  return isBrazilianMobile(national) || (/^\d{2}[2-6]\d{7}$/.test(national) && hasValidAreaCode(national))
 }
 
 function isTollFree(national: string): boolean {
@@ -84,10 +86,10 @@ function readInternational(digits: string): PhoneReading {
   return failure(national.length === 8 || national.length === 9 ? "areaCode" : "invalid")
 }
 
-function completeNumber(digits: string, language: AppLanguage): string | null {
+function completeNumber(digits: string, text: string, language: AppLanguage): string | null {
   const afterCountry = /^55(\d{10,11})$/.exec(digits)?.[1] ?? ""
   if (language !== "pt") {
-    const isNorthAmerican = NORTH_AMERICAN_RE.test(digits) && !isBrazilianNumber(digits)
+    const isNorthAmerican = NORTH_AMERICAN_RE.test(digits) && !ONE_IS_NOT_COUNTRY_RE.test(text) && !isBrazilianNumber(digits)
     return isNorthAmerican || isBrazilianNumber(afterCountry) ? `+${digits}` : null
   }
   const national = [digits.replace(/^0/, ""), afterCountry].find(isBrazilianNumber)
@@ -98,14 +100,18 @@ function toNumber(text: string, language: AppLanguage): string {
   return normalizePhone((language === "pt" && CARRIER_RE.exec(text)?.[1]) || text)
 }
 
-function readComplete(number: string, language: AppLanguage): PhoneReading | null {
+function dialsAsTyped(number: string, language: AppLanguage): boolean {
+  return SHORT_RE.test(number) || SERVICE_RE.test(number) || (language !== "pt" && SERVICE_ABROAD_RE.test(number))
+}
+
+function readComplete(number: string, text: string, language: AppLanguage): PhoneReading | null {
   if (number.startsWith("+")) {
     return readInternational(number.slice(1))
   }
   if (number.startsWith("00")) {
     return number.length >= 12 ? readInternational(number.slice(2)) : failure("invalid")
   }
-  const complete = completeNumber(number, language)
+  const complete = completeNumber(number, text, language)
   return complete ? success(complete) : null
 }
 
@@ -137,8 +143,7 @@ export function readPhone(raw: string, language: AppLanguage = "pt"): PhoneReadi
   }
 
   const number = toNumber(text, language)
-  const dialsAsTyped = SHORT_RE.test(number) || SERVICE_RE.test(number)
-  return readComplete(number, language) ?? (dialsAsTyped ? success(number) : failure("invalid"))
+  return readComplete(number, text, language) ?? (dialsAsTyped(number, language) ? success(number) : failure("invalid"))
 }
 
 export function readWhatsApp(raw: string, language: AppLanguage = "pt"): PhoneReading {
@@ -152,7 +157,7 @@ export function readWhatsApp(raw: string, language: AppLanguage = "pt"): PhoneRe
   }
 
   const number = toNumber(text, language)
-  const complete = readComplete(number, language)
+  const complete = readComplete(number, text, language)
   if (complete || language !== "pt") {
     return complete ?? failure("invalid")
   }

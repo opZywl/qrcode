@@ -9,6 +9,7 @@ import {
   PIX_CITY_MAX,
   PIX_NAME_MAX,
   formatPixKey,
+  mayBecomePixAmount,
   parsePixAmount,
   pixDescriptionLimit,
   readPixKey,
@@ -110,7 +111,7 @@ function PixAmountHint({ raw }: { raw: string }) {
   if (amount) {
     return <InTheQr>{new Intl.NumberFormat(LOCALE_TAGS[language], { style: "currency", currency: "BRL" }).format(Number(amount))}</InTheQr>
   }
-  return /[^\d.,]|[.,].*[.,]/.test(raw.replace(/^\s*R\$|\s/gi, "")) ? <Warning>{t(PAYLOAD_ERROR_MESSAGES.pixAmountInvalid)}</Warning> : undefined
+  return mayBecomePixAmount(raw) ? undefined : <Warning>{t(PAYLOAD_ERROR_MESSAGES.pixAmountInvalid)}</Warning>
 }
 
 function needsTextHint(raw: string, max: number): boolean {

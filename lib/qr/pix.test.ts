@@ -5,6 +5,7 @@ import {
   formatPixKey,
   isValidCnpj,
   isValidCpf,
+  mayBecomePixAmount,
   parsePixAmount,
   pixDescriptionLimit,
   readPixKey,
@@ -118,6 +119,22 @@ describe("validação de documentos e valor", () => {
       expect(parsePixAmount(amount), amount).toBeNull()
     }
     expect(parsePixAmount("abc")).toBeNull()
+  })
+})
+
+describe("valor enquanto a pessoa digita", () => {
+  it("não reclama no meio de um valor certo", () => {
+    for (const amount of ["1.234,56", "1,234.56", "1.234.567,89", "1,234,567.89", "10,50", "0,05", "R$ 1.234,56"]) {
+      for (let length = 1; length <= amount.length; length++) {
+        expect(mayBecomePixAmount(amount.slice(0, length)) || amount.slice(0, length) === "R", amount.slice(0, length)).toBe(true)
+      }
+    }
+  })
+
+  it("avisa quando já não tem conserto", () => {
+    for (const amount of ["abc", "-5", "10,5,0", "1.50,00", "0,00", "1,2345", "1..", "12.34.56"]) {
+      expect(mayBecomePixAmount(amount), amount).toBe(false)
+    }
   })
 })
 

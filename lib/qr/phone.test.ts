@@ -20,6 +20,10 @@ describe("readPhone", () => {
     }
     expect(value(readPhone("(11) 3333-4444"))).toBe("+551133334444")
     expect(value(readPhone("55 99999-8888"))).toBe("+5555999998888")
+    for (const raw of ["(11) 6123-4567", "011 6123-4567", "+55 11 6123-4567"]) {
+      expect(value(readPhone(raw)), raw).toBe("+551161234567")
+      expect(value(readWhatsApp(raw)), raw).toBe("+551161234567")
+    }
   })
 
   it("mantém números curtos, 0800 e códigos", () => {
@@ -71,6 +75,7 @@ describe("readPhone", () => {
   it("mantém os números de serviço", () => {
     expect(value(readPhone("0800 123 456"))).toBe("0800123456")
     expect(value(readPhone("0300 123 4567"))).toBe("03001234567")
+    expect(value(readPhone("0303 123 4567"))).toBe("03031234567")
     expect(value(readPhone("4004-1234"))).toBe("40041234")
   })
 })
@@ -94,6 +99,22 @@ describe("número sem + fora do português", () => {
     expect(value(readPhone("911", "en"))).toBe("911")
     expect(value(readPhone("612 345 678", "es"))).toBe("612345678")
     expect(value(readPhone("0800 555 1234", "es"))).toBe("08005551234")
+  })
+
+  it("linha de atendimento de cada país fica como foi digitada", () => {
+    for (const raw of ["0810 555 1234", "01 8000 123 456", "600 123 4567", "800 123 4567", "1800 123 456", "1300 123 456", "0808 157 0192", "0120-123-456", "1800 123 4567"]) {
+      for (const language of ["en", "es"] as const) {
+        expect(value(readPhone(raw, language)), raw).toBe(raw.replace(/\D/g, ""))
+      }
+    }
+  })
+
+  it("o 1 só é o país quando vem separado ou quando não há separação nenhuma", () => {
+    for (const raw of ["1 212 555 1234", "1-212-555-1234", "(1) 212 555 1234", "12125551234"]) {
+      expect(value(readWhatsApp(raw, "en")), raw).toBe("+12125551234")
+    }
+    expect(value(readPhone("138 1234 5678", "en"))).toBe("invalid")
+    expect(value(readWhatsApp("138 1234 5678", "es"))).toBe("invalid")
   })
 })
 
