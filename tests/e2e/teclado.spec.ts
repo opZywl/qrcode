@@ -18,6 +18,19 @@ test("janelas devolvem o foco para o botão que abriu", { tag: "@todos" }, async
   }
 })
 
+test("as setas passam pelas abas do leitor, com uma leitura na tela", async ({ gerador, page }) => {
+  const janela = await gerador.janela("Escanear")
+  await expect(janela.getByRole("group", { name: /^QR Code lido/ })).toBeFocused()
+  const camera = janela.getByRole("tab", { name: "Câmera" })
+  const imagem = janela.getByRole("tab", { name: "Imagem" })
+  await camera.focus()
+  for (const [tecla, aba] of [["ArrowRight", imagem], ["ArrowLeft", camera], ["ArrowRight", imagem]] as const) {
+    await page.keyboard.press(tecla)
+    await expect(aba).toBeFocused()
+    await expect(aba).toHaveAttribute("aria-selected", "true")
+  }
+})
+
 test("apagar do histórico e desfazer só com o teclado", async ({ gerador, page }) => {
   await gerador.campo("inputUrl").fill("para apagar")
   await gerador.gerar()

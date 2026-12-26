@@ -19,6 +19,8 @@ interface ScanResultProps {
   onAgain: () => void
 }
 
+const focused = new WeakSet<ScanRead>()
+
 export function ScanResult({ read, onUse, onAgain }: ScanResultProps) {
   const { t, language } = useLanguage()
   const [revealed, setRevealed] = useState(false)
@@ -28,8 +30,11 @@ export function ScanResult({ read, onUse, onAgain }: ScanResultProps) {
   const textId = useId()
 
   useEffect(() => {
-    cardRef.current?.focus()
-  }, [])
+    if (!focused.has(read)) {
+      focused.add(read)
+      cardRef.current?.focus()
+    }
+  }, [read])
 
   const { text, legible } = read
   const content = recognizeScan(text)
