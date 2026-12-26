@@ -94,12 +94,12 @@ flowchart LR
   B --> C[Matrix<br>uqr]
   C --> D[Drawing<br>dots, corners, logo, frame]
   D --> E[Reading test<br>jsQR]
+  D -. summary only .-> H["/api/qr-events<br>Discord, optional"]
   D --> F[PNG, SVG, copy and share]
   D --> G[This browser only<br>history and templates]
-  D -. summary only .-> H["/api/qr-events<br>Discord, optional"]
 ```
 
-There is no database. Everything on this chart runs in the browser, except the last box.
+There is no database. Everything on this chart runs in the browser, except `/api/qr-events`.
 
 ### A code that reads
 - **Tested, not guessed.** After each change, the site tries to read the drawing at up to three sizes and compares the result with your content. The label on the stage says if it worked.

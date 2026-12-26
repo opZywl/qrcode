@@ -94,12 +94,12 @@ flowchart LR
   B --> C[Matriz<br>uqr]
   C --> D[Desenho<br>pontos, cantos, logo, moldura]
   D --> E[Teste de leitura<br>jsQR]
+  D -. só um resumo .-> H["/api/qr-events<br>Discord, opcional"]
   D --> F[PNG, SVG, copiar e compartilhar]
   D --> G[Só este navegador<br>histórico e modelos]
-  D -. só um resumo .-> H["/api/qr-events<br>Discord, opcional"]
 ```
 
-Não há banco de dados. Tudo neste desenho roda no navegador, menos a última caixa.
+Não há banco de dados. Tudo neste desenho roda no navegador, menos `/api/qr-events`.
 
 ### Um código que lê
 - **Testado, não adivinhado.** Depois de cada mudança, o site tenta ler o desenho em até três tamanhos e compara o resultado com o seu conteúdo. A etiqueta no palco diz se deu certo.
