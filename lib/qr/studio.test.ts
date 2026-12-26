@@ -9,14 +9,15 @@ import {
   putBack,
   recordGeneration,
   restoreEntry,
+  replacesNotes,
+  saveNotes,
   stageCode,
-  syncEntry,
+  syncLook,
   tileFor,
   toggleFavorite,
   visualFromEntry,
   withVisibleType,
   type GeneratedCode,
-  type GenerationInput,
 } from "./studio"
 import { DEFAULT_APPEARANCE, DEFAULT_CONTENT, type EntradaQRCode, type QrContentFields } from "./types"
 
@@ -74,47 +75,90 @@ describe("gerar e guardar", () => {
   })
 })
 
-function edits(item: EntradaQRCode, patch: Partial<Pick<GenerationInput, "visual" | "conteudo" | "rotulo">> = {}) {
-  return { visual, conteudo: contentFromEntry(item), rotulo: item.inputOriginal, ...patch }
-}
-
-describe("mudar o visual ou as anotações depois de gerar", () => {
+describe("mudar o visual depois de gerar", () => {
   it("guarda no mesmo registro", () => {
-    const result = syncEntry([entry("a")], "a", edits(entry("a"), { visual: verde }), clock())
+    const result = syncLook([entry("a")], "a", verde, clock())
     expect(result.id).toBe("a")
     expect(result.historico[0].corFrente).toBe("#006600")
   })
 
   it("faz uma cópia quando o registro é favorito", () => {
     const favorito = entry("a", { favorite: true })
-    const result = syncEntry([favorito], "a", edits(favorito, { visual: verde }), clock())
+    const result = syncLook([favorito], "a", verde, clock())
     expect(result.id).toBe("novo-1")
-    expect(result.historico[1]).toEqual(favorito)
+    expect(result.historico[1]).toBe(favorito)
     expect(result.historico[0]).toMatchObject({ corFrente: "#006600", favorite: false })
   })
 
   it("não mexe quando nada mudou ou o registro foi apagado", () => {
     const historico = [entry("a")]
-    expect(syncEntry(historico, "a", edits(entry("a"), { rotulo: "outro título" }), clock()).historico).toBe(historico)
-    expect(syncEntry(historico, "sumiu", edits(entry("a"), { visual: verde }), clock()).historico).toBe(historico)
-  })
-
-  it("guarda título, ID e senha escritos depois, sem duplicar o favorito", () => {
-    const reuniao = entry("a", { tipoConteudo: "zoom", zoomUrl: "https://zoom.us/j/1", favorite: true })
-    const conteudo = { ...contentFromEntry(reuniao), zoomTitulo: "Aula de violão", zoomId: "123", zoomSenha: "abc" }
-    const { historico, id } = syncEntry([reuniao, entry("b")], "a", edits(reuniao, { conteudo, rotulo: "Aula de violão" }), clock())
-    expect(id).toBe("a")
-    expect(historico).toHaveLength(2)
-    expect(historico[0]).toMatchObject({ favorite: true, inputOriginal: "Aula de violão", zoomTitulo: "Aula de violão", zoomId: "123", zoomSenha: "abc" })
-    const copia = syncEntry([reuniao], "a", edits(reuniao, { conteudo, rotulo: "Aula de violão", visual: verde }), clock())
-    expect(copia.historico.map((item) => [item.id, item.zoomTitulo, item.corFrente])).toEqual([
-      ["novo-1", "Aula de violão", "#006600"],
-      ["a", "Aula de violão", "#000000"],
-    ])
+    expect(syncLook(historico, "a", visual, clock()).historico).toBe(historico)
+    expect(syncLook(historico, "sumiu", verde, clock()).historico).toBe(historico)
   })
 
   it("lê do registro o mesmo visual que foi guardado", () => {
     expect(visualFromEntry(generate([], "https://a.dev", verde).entrada)).toEqual(verde)
+  })
+})
+
+describe("anotações escritas depois de gerar", () => {
+  const link = { zoomUrl: "https://zoom.us/j/1", valorQR: "https://zoom.us/j/1" }
+  const reuniao = (patch: Partial<EntradaQRCode> = {}) => entry("a", { tipoConteudo: "zoom", ...link, ...patch })
+  const gerado = (registro: EntradaQRCode): GeneratedCode => ({
+    id: registro.id,
+    tipo: registro.tipoConteudo,
+    valor: registro.valorQR,
+    conteudo: contentFromEntry(registro),
+    visual,
+    vez: 1,
+  })
+  const titulo = (conteudo: QrContentFields) => conteudo.zoomTitulo || conteudo.zoomUrl
+  const escreve = (registro: EntradaQRCode, campos: Partial<QrContentFields>, replace = false, atual = registro) =>
+    saveNotes([entry("b"), atual], gerado(registro), { ...contentFromEntry(registro), ...campos }, titulo, replace)
+
+  it("guarda no lugar o que estava vazio, mesmo em favorito", () => {
+    const campos = { zoomTitulo: "Aula de violão", zoomId: "123", zoomSenha: "abc" }
+    const { historico, escritas } = escreve(reuniao({ favorite: true }), campos)
+    expect(escritas).toEqual(campos)
+    expect(historico.map((item) => item.id)).toEqual(["b", "a"])
+    expect(historico[1]).toMatchObject({ ...campos, favorite: true, inputOriginal: "Aula de violão" })
+  })
+
+  it("não troca sozinho o que o registro já tinha, e avisa que falta guardar", () => {
+    const registro = reuniao({ zoomTitulo: "Aula de violão", inputOriginal: "Aula de violão" })
+    const campos = { zoomTitulo: "Reunião do condomínio", zoomId: "222" }
+    const { historico, escritas } = escreve(registro, campos)
+    expect(escritas).toEqual({})
+    expect(historico[1]).toBe(registro)
+    expect(replacesNotes(historico, gerado(registro), { ...contentFromEntry(registro), ...campos })).toBe(true)
+    expect(replacesNotes([registro], gerado(registro), { ...contentFromEntry(registro), zoomId: "222" })).toBe(false)
+  })
+
+  it("troca quando a pessoa pede", () => {
+    const registro = reuniao({ zoomTitulo: "Aula de violao", inputOriginal: "Aula de violao", favorite: true })
+    expect(escreve(registro, { zoomTitulo: "Aula de violão" }, true).historico[1]).toMatchObject({ zoomTitulo: "Aula de violão", inputOriginal: "Aula de violão", favorite: true })
+    expect(escreve(registro, { zoomTitulo: "" }, true).historico[1]).toMatchObject({ zoomTitulo: "", inputOriginal: "https://zoom.us/j/1" })
+  })
+
+  it("não devolve o texto antigo por cima do que outra aba guardou", () => {
+    const registro = reuniao({ zoomTitulo: "Aula de violão" })
+    for (const zoomTitulo of ["Aula de violão, turma B", ""]) {
+      const { historico } = escreve(registro, {}, true, { ...registro, zoomTitulo })
+      expect(historico[1].zoomTitulo).toBe(zoomTitulo)
+    }
+  })
+
+  it("mantém o nome quando o conteúdo não passa mais nas regras", () => {
+    const registro = reuniao({ inputOriginal: "nome antigo" })
+    const { historico } = saveNotes([registro], gerado(registro), { ...contentFromEntry(registro), zoomId: "9" }, () => undefined, false)
+    expect(historico[0]).toMatchObject({ inputOriginal: "nome antigo", zoomId: "9" })
+  })
+
+  it("não faz nada sem mudança ou sem o registro", () => {
+    const registro = reuniao()
+    const historico = [registro]
+    expect(saveNotes(historico, gerado(registro), contentFromEntry(registro), titulo, true).historico).toBe(historico)
+    expect(saveNotes([], gerado(registro), { ...contentFromEntry(registro), zoomId: "9" }, titulo, true)).toEqual({ historico: [], escritas: {} })
   })
 })
 
@@ -161,6 +205,7 @@ describe("aviso de dados mudados", () => {
     tipo: "whatsappGroup",
     valor: "https://chat.whatsapp.com/abc",
     conteudo: { whatsappGroupLink: "https://chat.whatsapp.com/abc", whatsappGroupMensagem: "" },
+    visual,
     vez: 1,
   }
   const conteudo = { ...DEFAULT_CONTENT, whatsappGroupLink: "https://chat.whatsapp.com/abc" }
@@ -226,6 +271,7 @@ describe("o código que aparece na tela", () => {
     tipo: "url",
     valor: "https://lucas-lima.xyz",
     conteudo: { inputUrl: "https://lucas-lima.xyz" },
+    visual,
     vez: 1,
   }
 

@@ -9,7 +9,7 @@ import type { TranslationValue } from "@/lib/i18n"
 import { MESSAGES } from "@/lib/messages"
 import { BACKGROUND_LIMITS, ImageReadFailure, LOGO_LIMITS, readImageFile } from "@/lib/qr/image"
 import { withoutImages, type PersistResult, type QrLibrary } from "@/lib/qr/library"
-import { appearanceFrom, visualFrom } from "@/lib/qr/look"
+import { appearanceFrom, sameVisual, visualFrom } from "@/lib/qr/look"
 import { strongestLevel, usableLevel } from "@/lib/qr/matrix"
 import { buildQrEventPayload, type QrEventPayload } from "@/lib/qr/monitoring"
 import { QR_BYTE_CAPACITY, buildQrPayload, utf8Length } from "@/lib/qr/payload"
@@ -22,9 +22,11 @@ import {
   longestTextField,
   putBack,
   recordGeneration,
+  replacesNotes,
   restoreEntry,
+  saveNotes,
   stageCode,
-  syncEntry,
+  syncLook,
   tileFor,
   toggleFavorite,
   visualFromEntry,
@@ -55,6 +57,7 @@ interface Draft {
 type UploadKind = "logo" | "fundo"
 
 const SYNC_DELAY_MS = 700
+const NO_IMAGES: ReadonlySet<string> = new Set()
 const PHONE_QUERY = "(max-width: 767px)"
 const INITIAL_DRAFT: Draft = {
   tipo: "url",
@@ -66,6 +69,13 @@ const INITIAL_DRAFT: Draft = {
 
 function clock(): Clock {
   return { agora: Date.now(), novoId: createId }
+}
+
+function lostImages({ semImagem, novos }: PersistResult): TranslationValue[] {
+  return [
+    ...(semImagem.length > novos.length ? [MESSAGES.storageWithoutImages] : []),
+    ...(novos.length > 0 ? [MESSAGES.storageWithoutNewImage] : []),
+  ]
 }
 
 function reportGenerated(payload: QrEventPayload) {
@@ -88,42 +98,52 @@ export function useQrStudio(siteUrl: string) {
   const library = useQrLibrary()
   const [draft, setDraft] = useState<Draft>(INITIAL_DRAFT)
   const [enviando, setEnviando] = useState<Record<UploadKind, boolean>>({ logo: false, fundo: false })
+  const [semEspaco, setSemEspaco] = useState(NO_IMAGES)
   const falhaAvisada = useRef(false)
-  const semEspaco = useRef<ReadonlySet<string>>(new Set())
   const pedidos = useRef<Record<UploadKind, number>>({ logo: 0, fundo: 0 })
   const vezes = useRef(0)
 
   const { aparencia, conteudo, gerado } = draft
   const tipo = tileFor(draft.tipo, library.tiposVisiveis) ? draft.tipo : library.tiposVisiveis[0]
-  const geradoId = gerado?.id
   const valorGerado = gerado?.valor
 
   const visual = useMemo(() => {
     const look = visualFrom(aparencia)
     return valorGerado ? { ...look, nivel: usableLevel(valorGerado, look.nivel) } : look
   }, [aparencia, valorGerado])
+  const visualPossivel = useMemo(() => withoutImages(visual, semEspaco), [semEspaco, visual])
 
   const conteudoAdiado = useDeferredValue(conteudo)
   const vivo = useMemo(() => livePayload(tipo, conteudoAdiado, { language, siteUrl }), [conteudoAdiado, language, siteUrl, tipo])
   const { estado, valor } = stageCode(gerado, tipo, conteudo, vivo?.valor ?? null, siteUrl)
-  const rotulo = vivo?.rotulo
+  const visualPendente = !!gerado && estado === "pronto" && !sameVisual(gerado.visual, visualPossivel)
+  const anotacaoTrocada = useMemo(
+    () => !!gerado && estado === "pronto" && replacesNotes(library.historico, gerado, conteudo),
+    [conteudo, estado, gerado, library.historico],
+  )
   const palco = useMemo(() => ({ estado, valor }), [estado, valor])
 
   const erro = useMemo(() => draft.erro && { field: draft.erro.field, message: t(draft.erro.texto) }, [draft.erro, t])
 
   const avisarGravacao = useCallback(
-    ({ status, semImagem, novos }: PersistResult) => {
-      semEspaco.current = new Set([...semEspaco.current, ...novos])
-      if (status === "failed" ? falhaAvisada.current : semImagem.length === 0) {
+    (gravacao: PersistResult, pedido?: TranslationValue) => {
+      const { status, semImagem } = gravacao
+      const falhou = status === "failed"
+      if (semImagem.length > 0) {
+        setSemEspaco((current) => new Set([...current, ...semImagem]))
+      }
+      if (pedido && !falhou) {
+        toast({ title: t(pedido), description: lostImages(gravacao).map(t).join(" ") || undefined })
         return
       }
-      falhaAvisada.current ||= status === "failed"
+      if (falhou ? falhaAvisada.current && !pedido : semImagem.length === 0) {
+        return
+      }
+      falhaAvisada.current ||= falhou
       toast({
-        variant: status === "failed" ? "destructive" : "default",
+        variant: falhou ? "destructive" : "default",
         title: t(MESSAGES.storageTitle),
-        description: t(
-          status === "failed" ? MESSAGES.storageFailed : novos.length > 0 ? MESSAGES.storageWithoutNewImage : MESSAGES.storageWithoutImages,
-        ),
+        description: falhou ? t(MESSAGES.storageFailed) : lostImages(gravacao).map(t).join(" "),
       })
     },
     [t],
@@ -142,33 +162,66 @@ export function useQrStudio(siteUrl: string) {
     }
   }, [draft.erro])
 
-  useEffect(() => {
-    if (!geradoId || estado !== "pronto" || rotulo === undefined) {
+  const guardarVisual = useCallback(() => {
+    if (!gerado || !visualPendente) {
       return
     }
-    const sincronizar = () => {
-      const { gravacao, result } = changeLibrary((current) => {
-        const edicao = { visual: withoutImages(visual, semEspaco.current), conteudo, rotulo }
-        const synced = syncEntry(current.historico, geradoId, edicao, clock())
-        return {
-          library: synced.historico === current.historico ? current : { ...current, historico: synced.historico },
-          result: synced.id,
-        }
+    const { gravacao, result: id } = changeLibrary((current) => {
+      const synced = syncLook(current.historico, gerado.id, visualPossivel, clock())
+      return {
+        library: synced.historico === current.historico ? current : { ...current, historico: synced.historico },
+        result: synced.id,
+      }
+    })
+    avisarGravacao(gravacao)
+    const guardado = withoutImages(visualPossivel, new Set(gravacao.semImagem))
+    setDraft((current) =>
+      current.gerado?.id === gerado.id ? { ...current, gerado: { ...current.gerado, id, visual: guardado } } : current,
+    )
+  }, [avisarGravacao, gerado, visualPendente, visualPossivel])
+
+  const gravarAnotacoes = useCallback(
+    (trocar: boolean, pedido?: TranslationValue) => {
+      const nomear = (campos: QrContentFields) => livePayload(tipo, campos, { language, siteUrl })
+      if (!gerado || stageCode(gerado, tipo, conteudo, nomear(conteudo)?.valor ?? null, siteUrl).estado !== "pronto") {
+        return
+      }
+      const { gravacao, result: escritas } = changeLibrary((current) => {
+        const { historico, escritas } = saveNotes(current.historico, gerado, conteudo, (campos) => nomear(campos)?.rotulo, trocar)
+        return { library: historico === current.historico ? current : { ...current, historico }, result: escritas }
       })
-      avisarGravacao(gravacao)
-      if (result !== geradoId) {
+      if (Object.keys(escritas).length > 0) {
+        avisarGravacao(gravacao, pedido)
         setDraft((current) =>
-          current.gerado?.id === geradoId ? { ...current, gerado: { ...current.gerado, id: result } } : current,
+          current.gerado?.id === gerado.id
+            ? { ...current, gerado: { ...current.gerado, conteudo: { ...current.gerado.conteudo, ...escritas } } }
+            : current,
         )
       }
+    },
+    [avisarGravacao, conteudo, gerado, language, siteUrl, tipo],
+  )
+
+  const guardarAnotacoes = useCallback(() => gravarAnotacoes(false), [gravarAnotacoes])
+
+  const trocarAnotacoes = useCallback(() => gravarAnotacoes(true, MESSAGES.historyUpdatedTitle), [gravarAnotacoes])
+
+  useEffect(() => {
+    if (!visualPendente) {
+      return
     }
-    const timer = window.setTimeout(sincronizar, SYNC_DELAY_MS)
-    window.addEventListener("pagehide", sincronizar)
-    return () => {
-      window.clearTimeout(timer)
-      window.removeEventListener("pagehide", sincronizar)
+    const timer = window.setTimeout(guardarVisual, SYNC_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [guardarVisual, visualPendente])
+
+  useEffect(() => {
+    const guardarTudo = () => {
+      guardarAnotacoes()
+      guardarVisual()
     }
-  }, [avisarGravacao, conteudo, estado, geradoId, rotulo, visual])
+    window.addEventListener("pagehide", guardarTudo)
+    return () => window.removeEventListener("pagehide", guardarTudo)
+  }, [guardarAnotacoes, guardarVisual])
 
   const mudarConteudo = useCallback<ChangeContentField>((field, value) => {
     setDraft((current) => ({ ...current, conteudo: { ...current.conteudo, [field]: value }, erro: null }))
@@ -205,6 +258,9 @@ export function useQrStudio(siteUrl: string) {
       if (patch.imagemFundo === "" || patch.habilitarCustomizacaoFundo === false) {
         cancelarEnvio("fundo")
       }
+      if (patch.logoDataUri || patch.imagemFundo) {
+        setSemEspaco(NO_IMAGES)
+      }
       setDraft((current) => ({ ...current, aparencia: { ...current.aparencia, ...patch } }))
     },
     [cancelarEnvio],
@@ -226,7 +282,6 @@ export function useQrStudio(siteUrl: string) {
 
     const nivel = usableLevel(result.value, aparencia.nivelCorrecaoErro)
     const usado: QrContentFields = tipo === "url" ? { ...conteudo, inputUrl: result.value } : conteudo
-    semEspaco.current = new Set()
     const { gravacao, result: entrada } = changeLibrary((current) => {
       const recorded = recordGeneration(
         current.historico,
@@ -248,6 +303,7 @@ export function useQrStudio(siteUrl: string) {
         tipo,
         valor: result.value,
         conteudo: pickContentFields(tipo, usado),
+        visual: withoutImages(visualFromEntry(entrada), new Set(gravacao.semImagem)),
         vez: vezes.current,
       },
     }))
@@ -255,6 +311,7 @@ export function useQrStudio(siteUrl: string) {
     if (nivel !== aparencia.nivelCorrecaoErro) {
       toast({ title: t(MESSAGES.levelLoweredTitle), description: t(MESSAGES.levelLowered(nivel)) })
     }
+    setSemEspaco(NO_IMAGES)
     avisarGravacao(gravacao)
     reportGenerated(buildQrEventPayload(entrada, language, window.matchMedia(PHONE_QUERY).matches ? "mobile" : "desktop"))
   }, [aparencia, avisarGravacao, conteudo, language, siteUrl, t, tipo])
@@ -327,12 +384,13 @@ export function useQrStudio(siteUrl: string) {
       cancelarEnvios()
       vezes.current += 1
       const vez = vezes.current
+      const visualGuardado = visualFromEntry(entrada)
       setDraft((current) => ({
         tipo: entrada.tipoConteudo,
         conteudo: { ...current.conteudo, ...campos },
-        aparencia: appearanceFrom(visualFromEntry(entrada)),
+        aparencia: appearanceFrom(visualGuardado),
         erro: null,
-        gerado: { id: entrada.id, tipo: entrada.tipoConteudo, valor: entrada.valorQR, conteudo: campos, vez },
+        gerado: { id: entrada.id, tipo: entrada.tipoConteudo, valor: entrada.valorQR, conteudo: campos, visual: visualGuardado, vez },
       }))
       salvar((current) => ({ ...current, tiposVisiveis: withVisibleType(entrada.tipoConteudo, current.tiposVisiveis) }))
       toast({ title: t(MESSAGES.historyLoadedTitle), description: t(MESSAGES.historyLoaded) })
@@ -343,6 +401,7 @@ export function useQrStudio(siteUrl: string) {
   const limparHistorico = useCallback(
     (manterFavoritos: boolean) => {
       salvar((current) => ({ ...current, historico: manterFavoritos ? current.historico.filter((entry) => entry.favorite) : [] }))
+      setSemEspaco(NO_IMAGES)
       toast({
         title: t(MESSAGES.historyClearedTitle),
         description: manterFavoritos ? t(MESSAGES.historyClearedKeepingFavorites) : undefined,
@@ -385,6 +444,7 @@ export function useQrStudio(siteUrl: string) {
         result: current.historico.findIndex((entry) => entry.id === id),
       }))
       avisarGravacao(gravacao)
+      setSemEspaco(NO_IMAGES)
       const apagado = library.historico.find((entry) => entry.id === id)
       if (!apagado || posicao < 0) {
         return null
@@ -439,14 +499,12 @@ export function useQrStudio(siteUrl: string) {
         toast({ variant: "destructive", title: t(MESSAGES.templateLimitTitle), description: t(MESSAGES.templateLimit(TEMPLATE_LIMIT)) })
         return false
       }
-      const { status, semImagem, novos } = gravacao
-      const perda = novos.length > 0 ? MESSAGES.storageWithoutNewImage : semImagem.length > 0 ? MESSAGES.storageWithoutImages : null
-      if (status === "failed") {
+      if (gravacao.status === "failed") {
         toast({ variant: "destructive", title: t(MESSAGES.storageTitle), description: t(MESSAGES.storageFailed) })
       } else {
         toast({
           title: t(situacao === "salvo" ? MESSAGES.templateSavedTitle : MESSAGES.templateUpdatedTitle),
-          description: perda ? t(perda) : undefined,
+          description: lostImages(gravacao).map(t).join(" ") || undefined,
         })
       }
       return true
@@ -476,6 +534,7 @@ export function useQrStudio(siteUrl: string) {
         return
       }
       salvar((current) => ({ ...current, templatesVisuais: current.templatesVisuais.filter((item) => item.id !== id) }))
+      setSemEspaco(NO_IMAGES)
       toast({
         title: t(MESSAGES.templateRemovedTitle),
         description: modelo.name,
@@ -548,6 +607,9 @@ export function useQrStudio(siteUrl: string) {
     erro,
     palco,
     podeGerar: vivo !== null,
+    anotacaoTrocada,
+    guardarAnotacoes,
+    trocarAnotacoes,
     adotarDigitado,
     enviando,
     historico: library.historico,

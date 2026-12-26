@@ -17,6 +17,7 @@ export interface GeneratedCode {
   tipo: TipoConteudoQR
   valor: string
   conteudo: Partial<QrContentFields>
+  visual: VisualFields
   vez: number
 }
 
@@ -45,7 +46,18 @@ export interface Clock {
   novoId: () => string
 }
 
-const NOT_ENCODED: readonly (keyof QrContentFields)[] = ["whatsappGroupMensagem", "pixTipoChave"]
+const NOTE_FIELDS: readonly (keyof QrContentFields)[] = [
+  "whatsappGroupMensagem",
+  "appstoreNome",
+  "spotifyTipo",
+  "spotifyTitulo",
+  "spotifyArtista",
+  "zoomTipo",
+  "zoomId",
+  "zoomSenha",
+  "zoomTitulo",
+]
+const NOT_ENCODED: readonly (keyof QrContentFields)[] = [...NOTE_FIELDS, "pixTipoChave"]
 
 const TWINS: Partial<Record<TipoConteudoQR, TipoConteudoQR>> = {
   whatsapp: "whatsappGroup",
@@ -140,29 +152,55 @@ export function recordGeneration(
   return { entrada, historico: trimHistory([entrada, ...historico.filter((entry) => entry.id !== entrada.id)]) }
 }
 
-export function syncEntry(
+export function syncLook(
   historico: readonly EntradaQRCode[],
   id: string,
-  { visual, conteudo, rotulo }: Pick<GenerationInput, "visual" | "conteudo" | "rotulo">,
+  visual: VisualFields,
   { agora, novoId }: Clock,
 ): { historico: readonly EntradaQRCode[]; id: string } {
   const entry = historico.find((item) => item.id === id)
-  if (!entry) {
+  if (!entry || sameVisual(visualFromEntry(entry), visual)) {
     return { historico, id }
+  }
+  if (!entry.favorite) {
+    return { id, historico: historico.map((item) => (item === entry ? { ...entry, ...visual } : item)) }
+  }
+  const copy: EntradaQRCode = { ...entry, ...visual, id: novoId(), favorite: false, timestamp: agora }
+  return { id: copy.id, historico: trimHistory([copy, ...historico]) }
+}
+
+function changedNotes(gerado: GeneratedCode, saved: QrContentFields, conteudo: QrContentFields): (keyof QrContentFields)[] {
+  return CONTENT_FIELDS_BY_TYPE[gerado.tipo].filter(
+    (field) => NOTE_FIELDS.includes(field) && gerado.conteudo[field] !== conteudo[field] && saved[field] !== conteudo[field],
+  )
+}
+
+export function replacesNotes(historico: readonly EntradaQRCode[], gerado: GeneratedCode, conteudo: QrContentFields): boolean {
+  const entry = historico.find((item) => item.id === gerado.id)
+  const saved = entry && contentFromEntry(entry)
+  return !!saved && changedNotes(gerado, saved, conteudo).some((field) => saved[field] !== "")
+}
+
+export function saveNotes(
+  historico: readonly EntradaQRCode[],
+  gerado: GeneratedCode,
+  conteudo: QrContentFields,
+  labelOf: (conteudo: QrContentFields) => string | undefined,
+  replace: boolean,
+): { historico: readonly EntradaQRCode[]; escritas: Partial<QrContentFields> } {
+  const entry = historico.find((item) => item.id === gerado.id)
+  if (!entry) {
+    return { historico, escritas: {} }
   }
   const saved = contentFromEntry(entry)
-  const sameNotes = CONTENT_FIELDS_BY_TYPE[entry.tipoConteudo].every((field) => saved[field] === conteudo[field])
-  const sameLook = sameVisual(visualFromEntry(entry), visual)
-  if (sameNotes && sameLook) {
-    return { historico, id }
+  const fields = changedNotes(gerado, saved, conteudo)
+  if (fields.length === 0 || (!replace && fields.some((field) => saved[field] !== ""))) {
+    return { historico, escritas: {} }
   }
-  const noted = sameNotes ? entry : { ...entry, ...pickContentFields(entry.tipoConteudo, conteudo), inputOriginal: rotulo }
-  const replace = (next: EntradaQRCode) => historico.map((item) => (item.id === id ? next : item))
-  if (sameLook || !entry.favorite) {
-    return { id, historico: replace({ ...noted, ...visual }) }
-  }
-  const copy: EntradaQRCode = { ...noted, ...visual, id: novoId(), favorite: false, timestamp: agora }
-  return { id: copy.id, historico: trimHistory([copy, ...replace(noted)]) }
+  const escritas: Partial<QrContentFields> = Object.fromEntries(fields.map((field) => [field, conteudo[field]]))
+  const next = { ...saved, ...escritas }
+  const noted: EntradaQRCode = { ...entry, ...pickContentFields(entry.tipoConteudo, next), inputOriginal: labelOf(next) ?? entry.inputOriginal }
+  return { historico: historico.map((item) => (item === entry ? noted : item)), escritas }
 }
 
 export function toggleFavorite(historico: readonly EntradaQRCode[], id: string): EntradaQRCode[] {

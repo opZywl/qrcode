@@ -177,6 +177,11 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
                 event.preventDefault()
                 studio.gerar()
               }}
+              onBlur={(event) => {
+                if (event.target !== document.activeElement) {
+                  studio.guardarAnotacoes()
+                }
+              }}
             >
               <div className="mb-5 hidden min-h-12 items-start justify-between gap-3 xl:flex">
                 <div className="min-w-0">

@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { Check, ChevronDown, ClipboardCopy, Download, Eye, EyeOff, QrCode, RotateCcw, Share2 } from "lucide-react"
+import { useEffect, useRef, useState, type MouseEvent } from "react"
+import { Check, ChevronDown, ClipboardCopy, Download, Eye, EyeOff, History, QrCode, RotateCcw, Share2 } from "lucide-react"
 import { useLanguage } from "@/components/language-provider"
 import { Stage } from "@/components/qr-code/stage"
 import { Button } from "@/components/ui/button"
@@ -130,6 +130,12 @@ export function OutputPanel({ studio, formId, onComecarDeNovo }: OutputPanelProp
     }
   }
 
+  const guardarTroca = (event: MouseEvent<HTMLButtonElement>) => {
+    const painel = event.currentTarget.parentElement
+    studio.trocarAnotacoes()
+    painel?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true })
+  }
+
   return (
     <section aria-labelledby="codigo-titulo" className="flex flex-col gap-3 xl:h-full">
       <h2 id="codigo-titulo" className="sr-only">
@@ -195,6 +201,12 @@ export function OutputPanel({ studio, formId, onComecarDeNovo }: OutputPanelProp
               {t({ pt: "Compartilhar", en: "Share", es: "Compartir" })}
             </Button>
           </div>
+          {studio.anotacaoTrocada ? (
+            <Button type="button" className="h-11 w-full rounded-xl" onClick={guardarTroca}>
+              <History />
+              {t({ pt: "Atualizar no histórico", en: "Update in history", es: "Actualizar en el historial" })}
+            </Button>
+          ) : null}
           {gerado?.tipo === "whatsappGroup" && mensagem ? <GroupMessage mensagem={mensagem} /> : null}
           <EncodedContent key={valor} valor={valor} onComecarDeNovo={onComecarDeNovo} />
         </div>

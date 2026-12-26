@@ -1,6 +1,9 @@
-import type { Locator } from "@playwright/test"
-import { FAVORITE_LIMIT } from "../../lib/qr/storage"
-import { expect, test, type Gerador } from "./base"
+import type { Locator, Page } from "@playwright/test"
+import sharp from "sharp"
+import { MESSAGES } from "../../lib/messages"
+import { FAVORITE_LIMIT, STORAGE_KEYS } from "../../lib/qr/storage"
+import type { EntradaQRCode } from "../../lib/qr/types"
+import { Gerador, expect, test } from "./base"
 
 const TEXTOS = ["https://lucas-lima.xyz", "segundo texto", "terceiro texto"]
 
@@ -13,6 +16,23 @@ async function preenche(gerador: Gerador) {
 
 const itens = (janela: Locator) => janela.locator("ul.space-y-3 > li")
 const item = (janela: Locator, texto: string) => itens(janela).filter({ hasText: texto })
+
+type Guardado = Partial<EntradaQRCode> & { logoRef?: string }
+
+const guardados = (page: Page): Promise<Guardado[]> =>
+  page.evaluate((chave) => JSON.parse(localStorage.getItem(chave) ?? "[]"), STORAGE_KEYS.history)
+
+async function reuniao(gerador: Gerador, titulo: string, numero: string) {
+  await gerador.tipo("zoom")
+  await gerador.campo("zoomTitulo").fill(titulo)
+  await gerador.campo("zoomUrl").fill(`https://zoom.us/j/${numero}`)
+  await gerador.gerar()
+}
+
+async function outroFormato(gerador: Gerador) {
+  await gerador.aba("Formato")
+  await gerador.page.locator('#visual-opcoes [role="tabpanel"]:not([hidden]) button[aria-pressed="false"]').first().click()
+}
 
 test("busca, favoritos e etiquetas", async ({ gerador, page }) => {
   await preenche(gerador)
@@ -64,6 +84,114 @@ test("o que é escrito depois de gerar também fica guardado", { tag: "@todos" }
   await expect(itens(janela)).toHaveCount(1)
   await janela.getByRole("button", { name: "Usar de novo" }).click()
   await expect(gerador.campo("whatsappGroupMensagem")).toHaveValue("Chegue cedo")
+})
+
+test("o título do próximo código não muda o que já estava guardado", async ({ gerador, page }) => {
+  await reuniao(gerador, "Aula de violão", "1111111111")
+  let janela = await gerador.janela("Histórico")
+  await janela.getByRole("button", { name: "Favoritar", exact: true }).click()
+  await page.keyboard.press("Escape")
+
+  await gerador.campo("zoomTitulo").fill("Reunião do condomínio")
+  await gerador.campo("zoomId").fill("222 222 2222")
+  await expect(gerador.botao("Atualizar no histórico")).toBeVisible()
+  await gerador.campo("zoomUrl").fill("https://zoom.us/j/2222222222")
+  await gerador.gerar()
+  await expect(gerador.botao("Atualizar no histórico")).toHaveCount(0)
+  expect((await guardados(page)).map(({ zoomTitulo, zoomId, favorite }) => [zoomTitulo, zoomId, favorite])).toEqual([
+    ["Reunião do condomínio", "222 222 2222", false],
+    ["Aula de violão", "", true],
+  ])
+
+  await gerador.campo("zoomTitulo").fill("Reunião de janeiro")
+  await gerador.botao("Atualizar no histórico").click()
+  await expect(gerador.aviso("Histórico atualizado")).toBeVisible()
+  await expect(gerador.botao("Baixar PNG")).toBeFocused()
+  janela = await gerador.janela("Histórico")
+  await expect(itens(janela)).toHaveCount(2)
+  await expect(item(janela, "Reunião de janeiro")).toHaveCount(1)
+})
+
+test("se o navegador não deixa salvar, atualizar o histórico avisa em vez de dizer que deu certo", async ({ gerador, page }) => {
+  await reuniao(gerador, "Aula de violão", "1111111111")
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("cheio", "QuotaExceededError")
+    }
+  })
+  for (const titulo of ["Reunião de janeiro", "Reunião de fevereiro"]) {
+    await gerador.campo("zoomTitulo").fill(titulo)
+    await gerador.botao("Atualizar no histórico").click()
+    await expect(gerador.aviso(MESSAGES.storageFailed.pt)).toBeVisible()
+    await expect(gerador.page.getByText("Histórico atualizado")).toHaveCount(0)
+    await expect(gerador.botao("Atualizar no histórico")).toHaveCount(0)
+  }
+})
+
+test("recarregar uma aba parada não desfaz o que outra aba guardou", async ({ context, gerador, page }) => {
+  await reuniao(gerador, "Aula de violão", "1111111111")
+  const outra = new Gerador(await context.newPage())
+  await outra.abrir()
+  const janela = await outra.janela("Histórico")
+  await janela.getByRole("button", { name: "Usar de novo" }).click()
+  await outra.campo("zoomTitulo").fill("Aula de violão, turma B")
+  await outra.botao("Atualizar no histórico").click()
+  await outroFormato(outra)
+  await expect.poll(async () => (await guardados(outra.page))[0].formatoPontos).not.toBe("rounded")
+  const antes = await guardados(outra.page)
+  await page.reload()
+  await gerador.pronto()
+  expect(await guardados(outra.page)).toEqual(antes)
+  expect(antes).toMatchObject([{ zoomTitulo: "Aula de violão, turma B" }])
+})
+
+test("código de uma versão antiga, que hoje seria recusado, ainda guarda o visual", async ({ gerador, page }) => {
+  const antigo = { id: "antigo", tipoConteudo: "whatsapp", inputOriginal: "351912345678", whatsappPara: "351912345678", valorQR: "https://wa.me/351912345678", formatoPontos: "rounded", timestamp: 1_790_000_000_000 }
+  await page.evaluate(([chave, itens]) => localStorage.setItem(chave, itens), [STORAGE_KEYS.history, JSON.stringify([antigo])] as const)
+  await page.reload()
+  await gerador.pronto()
+  const janela = await gerador.janela("Histórico")
+  await janela.getByRole("button", { name: "Usar de novo" }).click()
+  await outroFormato(gerador)
+  await expect.poll(async () => (await guardados(page))[0].formatoPontos).not.toBe("rounded")
+})
+
+async function ruido(lado: number): Promise<Buffer> {
+  return sharp({ create: { width: lado, height: lado, channels: 3, background: "#808080", noise: { type: "gaussian", mean: 128, sigma: 90 } } })
+    .png()
+    .toBuffer()
+}
+
+test("logo que não coube é guardado quando a pessoa abre espaço", async ({ gerador, page }) => {
+  const imagens: Record<string, string> = {}
+  const favoritos = await Promise.all(
+    [0, 1, 2, 3].map(async (numero) => {
+      imagens[`logo-${numero}`] = `data:image/png;base64,${(await ruido(560 - numero)).toString("base64")}`
+      return { id: `f${numero}`, tipoConteudo: "url", inputOriginal: `favorito ${numero}`, inputUrl: `favorito ${numero}`, valorQR: `favorito ${numero}`, favorite: true, habilitarCustomizacaoLogo: true, logoRef: `logo-${numero}`, timestamp: 1_790_000_000_000 - numero }
+    }),
+  )
+  await page.evaluate(
+    (dados) => dados.forEach(([chave, valor]) => localStorage.setItem(chave, valor)),
+    [
+      [STORAGE_KEYS.images, JSON.stringify(imagens)],
+      [STORAGE_KEYS.history, JSON.stringify(favoritos)],
+    ],
+  )
+  await page.reload()
+  await gerador.pronto()
+  await gerador.campo("inputUrl").fill("código novo")
+  await gerador.aba("Logo")
+  await page.locator("#visual-logo-arquivo").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: await ruido(512) })
+  await expect(gerador.botao("Tirar o logo")).toBeVisible()
+  await gerador.gerar()
+  await expect(gerador.aviso("Este item foi guardado sem o logo ou a foto.")).toBeVisible()
+  expect((await guardados(page)).map(({ logoRef }) => !!logoRef)).toEqual([false, true, true, true, true])
+
+  const janela = await gerador.janela("Histórico")
+  await gerador.botao(/^Apagar favorito 0/).click()
+  await gerador.botao(/^Apagar favorito 1/).click()
+  await expect(itens(janela)).toHaveCount(3)
+  await expect.poll(async () => (await guardados(page)).map(({ logoRef }) => !!logoRef)).toEqual([true, true, true])
 })
 
 test("desfazer com os favoritos cheios não tira nenhum outro", async ({ gerador, page }) => {

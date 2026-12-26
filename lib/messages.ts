@@ -39,6 +39,7 @@ export const MESSAGES = {
     en: "Its content and design are on the screen.",
     es: "Su contenido y su diseño están en la pantalla.",
   },
+  historyUpdatedTitle: { pt: "Histórico atualizado", en: "History updated", es: "Historial actualizado" },
   historyClearedTitle: { pt: "Histórico limpo", en: "History cleared", es: "Historial borrado" },
   historyClearedKeepingFavorites: {
     pt: "Os favoritos continuam guardados.",

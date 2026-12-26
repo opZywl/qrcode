@@ -125,6 +125,15 @@ function dropOrder({ historico, templatesVisuais }: QrLibrary, stored: ReadonlyS
   return [...new Set(lastToGo.reverse())].reverse()
 }
 
+function dropAttempts(library: QrLibrary, stored: ReadonlySet<string>): string[][] {
+  const order = dropOrder(library, stored)
+  const added = order.filter((image) => !stored.has(image))
+  const older = added.length > 0 ? order.slice(0, order.indexOf(added[0])) : order
+  const others = added.length > 0 ? order.filter((image) => stored.has(image)) : []
+  const growing = (images: string[]) => images.map((_, index) => images.slice(0, index + 1))
+  return [...growing(older), ...growing(added), ...growing(others).map((images) => [...added, ...images])]
+}
+
 function pack(library: QrLibrary, reference: (dataUrl: string) => string): Raw {
   const images: Record<string, string> = {}
   const packItem = <T extends WithImages>({ logoDataUri, imagemFundo, ...rest }: T) => {
@@ -222,9 +231,7 @@ export function createLibraryStore(open: () => LibraryStorage | null): LibrarySt
     if (writeAll(storage, whole, seen, false) || writeAll(storage, whole, seen, true)) {
       return { library, result: SAVED }
     }
-    const droppable = dropOrder(library, stored)
-    for (let count = 1; count <= droppable.length; count++) {
-      const semImagem = droppable.slice(0, count)
+    for (const semImagem of dropAttempts(library, stored)) {
       const dropped = new Set(semImagem)
       const candidate: QrLibrary = {
         ...library,

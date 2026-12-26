@@ -107,6 +107,21 @@ describe("biblioteca", () => {
     expect(guardado.templatesVisuais).toMatchObject([{ id: "m", logoDataUri: undefined }])
   })
 
+  it("se nem tirar as antigas abre espaço, só o item novo fica sem imagem", () => {
+    const { storage } = fakeStorage(16_000)
+    const store = createLibraryStore(() => storage)
+    const novo = image("N", 6000)
+    for (const letra of ["A", "B", "C"]) {
+      store.update(add(withLogo(letra, image(letra, 3000), { favorite: true })))
+    }
+    for (const letra of ["x", "y"]) {
+      store.update(add(withLogo(letra, image(letra, 800))))
+    }
+    expect(store.update(add(withLogo("novo", novo)))).toEqual({ status: "saved", semImagem: [novo], novos: [novo] })
+    const { historico } = createLibraryStore(() => storage).getSnapshot()
+    expect(historico.filter((item) => item.logoDataUri).map((item) => item.id)).toEqual(["y", "x", "C", "B", "A"])
+  })
+
   it("grava por cima, sem deixar o histórico vazio no meio", () => {
     const { storage, data } = fakeStorage()
     const apagadas: string[] = []
