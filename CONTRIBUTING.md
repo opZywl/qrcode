@@ -30,13 +30,13 @@ What you save shows up on the page right away. No key is needed: `DISCORD_WEBHOO
 
 | Folder | What is in it |
 |---|---|
-| `app/` | Home page, the `/app` page of the two stores, share image and the summary route |
+| `app/` | Home page, the `/app` page of the two stores, share image, the list of files that work offline and the summary route |
 | `components/qr-code/` | Stage and header, forms in `content/`, looks in `style/` and saved codes in `history/` |
 | `components/scanner/` | Camera, image and the result of the reading |
 | `components/ui/` | Buttons, fields, dialogs and tabs |
 | `hooks/` | State of the generator, export, reading test and saved codes |
 | `lib/qr/` | Formats, drawing, colors, reading and storage, each with its test in the same folder |
-| `workers/` | The reader, which runs apart from the page |
+| `workers/` | The reader and the offline copy, which run apart from the page |
 | `tests/` | Tests of the screens, in `e2e/`, and of the links in these documents |
 | `ferramentas/` | What `dev.cmd` runs |
 | `scripts/` | Pictures of the README and Lighthouse |
@@ -59,6 +59,7 @@ What you save shows up on the page right away. No key is needed: `DISCORD_WEBHOO
    |---|---|
    | Drawing, formats or reading, in `lib/qr/` | Write a test next to the file, and read the code with a phone |
    | A screen | Run `npm run test:e2e`, then look at it on a phone and on a PC, in the dark and light themes and in the three languages |
+   | The offline copy, in `workers/offline.js` | Run `npm run test:e2e`. `npm run dev` doesn't use the copy, so try it with `.\dev.cmd prod` |
    | Dependencies or `next.config.mjs` | Run `.\dev.cmd check`, which builds the site and runs `npm audit` too |
    | Something the README shows | Open the site and run `npm run captures` |
 
@@ -70,7 +71,7 @@ What you save shows up on the page right away. No key is needed: `DISCORD_WEBHOO
 
 `npm test` needs neither a browser nor the internet. It draws codes with every kind of dot, corner and frame, turns them into pixels and reads them with the same library the site uses. It also checks the content of each type, the Pix code against the example in the Central Bank's manual, and that history saved by older versions still opens.
 
-`npm run test:e2e` opens the built site on Chromium, Firefox and Safari, on a computer and on a phone. It makes the 16 types, downloads each file and reads it back with two readers. It also reads hard photos, goes through the history, the looks and the keyboard, and checks accessibility with axe. Any error in the browser console fails the test. On Linux, run `npx playwright install-deps` once before the first time.
+`npm run test:e2e` opens the built site on Chromium, Firefox and Safari, on a computer and on a phone. It makes the 16 types, downloads each file and reads it back with two readers. It also reads hard photos, cuts the internet, shares an image with the app, goes through the history, the looks and the keyboard, and checks accessibility with axe. Any error in the browser console fails the test. On Linux, run `npx playwright install-deps` once before the first time.
 
 ## Project rules
 

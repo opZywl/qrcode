@@ -120,6 +120,11 @@ No SVG, o código e a moldura são vetores. O logo e a foto entram como imagem, 
 - **A tela não trava.** A leitura roda separada da página. Se você troca de foto ou fecha a janela no meio, ela para na hora.
 - **Só baixa quando você precisa.** O leitor chega quando você abre **Escanear**, e nada do que você lê sai do navegador.
 
+### Um aplicativo, se você quiser
+- **Funciona sem internet.** Depois do seu primeiro código, o navegador guarda uma cópia do site. Sem sinal, ele ainda abre, gera códigos, baixa e lê fotos.
+- **Instala no celular e no computador.** Use o botão **Instalar**, em **Sobre**, ou o menu do navegador. No Android, segure o ícone para ir direto ao leitor, ao Pix ou ao Wi-Fi.
+- **Lê o que você compartilha com ele.** No Android, mande uma imagem do WhatsApp ou da galeria pelo botão **Compartilhar**, e ela já abre lida. A imagem não sai do celular.
+
 ### O que vai dentro
 | Tipo | Formato | O que o site confere |
 |---|---|---|
@@ -196,8 +201,8 @@ components/scanner/  câmera, imagem e resultado
 components/ui/       botões, campos, janelas e abas
 hooks/               estado do gerador, exportação e histórico
 lib/qr/              formatos, desenho, leitura e armazenamento
-workers/             leitor, que roda separado da página
-public/              fontes e ícones
+workers/             leitor e cópia sem internet, separados da página
+public/              fontes, ícones e telas da instalação
 tests/               testes de tela e dos documentos
 scripts/             imagens desta página
 ```
@@ -210,6 +215,8 @@ scripts/             imagens desta página
 - **O celular lê o código de Wi-Fi, mas não conecta:** confira o tipo de segurança e as maiúsculas do nome e da senha. Se a rede não aparece na lista, marque **Rede oculta**.
 - **O banco recusa o código Pix:** veja no app do seu banco se a chave está ativa. O código é estático: não vence e pode ser pago mais de uma vez.
 - **O histórico sumiu:** ele mora no navegador. Limpar os dados do site ou usar uma janela anônima apaga tudo.
+- **Não abre sem internet:** gere um código ou abra **Escanear** com internet e espere alguns segundos. Limpar os dados do site apaga a cópia, e um navegador em modo de economia de dados não a baixa.
+- **O app não aparece no Compartilhar do Android:** instale pelo Chrome e abra uma vez. O iPhone não deixa um site receber imagens compartilhadas: use **Escanear**.
 - **Algo falhou no `dev.cmd`:** a saída inteira está em `dev.log`, na pasta do projeto.
 
 ## Como contribuir

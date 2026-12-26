@@ -26,6 +26,7 @@ Test on your own copy, with `dev.cmd` or `npm run dev`. Do not run scanners or l
 | Scanner | Shows what it read as text. Opens a link only when you click, and only `http` and `https` | A code that opens on its own or runs something in the page |
 | Images you pick | The browser redraws the logo and the photo as PNG, WebP or JPEG before using them | An image that runs something in the page or ends up in the downloaded SVG as it came |
 | Data in the browser | History, favorites, templates and choices in `localStorage`, not encrypted | Another site or a link reading or changing this data |
+| Offline copy | A service worker keeps the files of the site, and an image or a text shared with the app until the page opens it | Another site changing these files, or a link reading what was shared |
 | Site headers | The Content Security Policy only accepts files from the site itself, and no other site can open it inside a frame | A way around these rules |
 
 A key that ends up in the code, in the git history or in the published files is also in scope.
@@ -34,6 +35,7 @@ A key that ends up in the code, in the git history or in the published files is 
 
 - **The content of a code** stays in your browser. There is no account and no database.
 - **Images, camera and location** are only used in your browser, and the last two only if you allow them.
+- **An image or a text you share with the installed app** is kept on the phone until the page opens it, and is erased right after. If the offline copy isn't there yet, for example because you cleared the site's data, it reaches the site's `/compartilhar` route, which drops it without reading it.
 - **The summary** of each generated code goes to the site's own route: type, number of characters, domain when it is a link, size, colors, whether there is a logo, photo or frame, language, and phone or computer. The server adds the country and the time, and sends it to a private Discord channel. If `DISCORD_WEBHOOK_URL` is not set, nothing is sent.
 - **Your IP address** is used in memory to limit the number of requests. The project does not store it or include it in the summary.
 - **Tracking:** there are no analytics, ads or tracking cookies.

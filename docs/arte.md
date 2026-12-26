@@ -11,6 +11,7 @@ De onde vem cada imagem do projeto e como refazer.
 | `docs/assets/qrcode-banner.svg` e `docs/assets/pt-BR/qrcode-banner.svg` | Capa animada do README | Edite o próprio SVG |
 | `docs/assets/qrcode-icon.svg` | Ícone animado do README | Edite o próprio SVG |
 | `public/favicon.*`, `apple-touch-icon.png`, `icon-192.png` e `icon-maskable-512.png` | Ícones da aba e do app | Exporte de novo nos mesmos tamanhos |
+| `public/telas/*.webp` | Telas que o Android mostra ao instalar o app | `npm run captures telas` |
 | `app/opengraph-image.png` | Imagem que aparece ao compartilhar o link, em 1200 x 630 | Exporte de novo e ajuste o `opengraph-image.alt.txt` |
 
 O `npm run captures`, sem mais nada, refaz as telas dos dois idiomas. Ele precisa do Google Chrome e do site no ar em `http://localhost:3000`: abra o `.\dev.cmd prod` antes. Em outra porta, defina `SITE` com o endereço. A data é fixa, e o café, a rede e as senhas são inventados. A assinatura das imagens é a constante `SIGNATURE`, em `scripts/captures.mjs`.

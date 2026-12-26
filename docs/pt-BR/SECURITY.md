@@ -26,6 +26,7 @@ Teste na sua própria cópia, com o `dev.cmd` ou o `npm run dev`. Não rode varr
 | Leitor | Mostra o que leu como texto. Só abre link quando você clica, e só `http` e `https` | Um código que abra sozinho ou rode algo na página |
 | Imagens que você escolhe | O navegador redesenha o logo e a foto em PNG, WebP ou JPEG antes de usar | Uma imagem que rode algo na página ou chegue ao SVG baixado do jeito que veio |
 | Dados no navegador | Histórico, favoritos, modelos e escolhas no `localStorage`, sem criptografia | Outro site ou um link ler ou mudar esses dados |
+| Cópia sem internet | Um service worker guarda os arquivos do site, e uma imagem ou um texto compartilhado com o aplicativo até a página abrir | Outro site mudar esses arquivos, ou um link ler o que foi compartilhado |
 | Cabeçalhos do site | A Content Security Policy só aceita arquivos do próprio site, e nenhum outro site consegue abrir a página dentro de um quadro | Um jeito de contornar essas regras |
 
 Uma chave que vá parar no código, no histórico do git ou nos arquivos publicados também está no escopo.
@@ -34,6 +35,7 @@ Uma chave que vá parar no código, no histórico do git ou nos arquivos publica
 
 - **O conteúdo de um código** fica no seu navegador. Não há conta nem banco de dados.
 - **Imagens, câmera e localização** só são usadas no seu navegador, e as duas últimas só se você permitir.
+- **Uma imagem ou um texto que você compartilha com o aplicativo instalado** fica guardado no celular até a página abrir e é apagado logo depois. Se a cópia sem internet ainda não está lá, por exemplo porque você limpou os dados do site, ele chega à rota `/compartilhar` do site, que descarta sem ler.
 - **O resumo** de cada código gerado vai para uma rota do próprio site: tipo, número de caracteres, domínio quando é um link, tamanho, cores, se há logo, foto ou moldura, idioma, e se é celular ou computador. O servidor acrescenta o país e a hora e envia a um canal privado do Discord. Sem a `DISCORD_WEBHOOK_URL`, nada é enviado.
 - **O seu endereço IP** é usado na memória para limitar o número de pedidos. O projeto não guarda esse endereço nem inclui no resumo.
 - **Rastreamento:** não há métricas de visita, anúncios nem cookies de rastreio.

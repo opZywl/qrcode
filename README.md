@@ -120,6 +120,11 @@ The code and the frame are vectors in the SVG. A logo or a photo goes in as an i
 - **The screen never freezes.** Reading runs apart from the page. Change the photo or close the dialog halfway, and it stops right there.
 - **Downloaded only when you need it.** The reader arrives when you open **Scan**, and nothing you read leaves the browser.
 
+### An app, if you want one
+- **Works without internet.** After your first code, the browser keeps a copy of the site. With no signal, it still opens, makes codes, downloads them and reads photos.
+- **Installs on the phone and on the computer.** Use the **Install** button in **About**, or the browser menu. On Android, hold the icon to go straight to the scanner, Pix or Wi-Fi.
+- **Reads what you share with it.** On Android, send it an image from WhatsApp or from the gallery with the **Share** button, and it opens already read. The image stays on the phone.
+
 ### What goes inside
 | Type | Format | What the site checks |
 |---|---|---|
@@ -196,8 +201,8 @@ components/scanner/  camera, image and result
 components/ui/       buttons, fields, dialogs and tabs
 hooks/               state of the generator, export and history
 lib/qr/              formats, drawing, reading and storage
-workers/             reader, which runs apart from the page
-public/              fonts and icons
+workers/             reader and offline copy, which run apart from the page
+public/              fonts, icons and install screens
 tests/               tests of the screens and of the documents
 scripts/             pictures of this page
 ```
@@ -210,6 +215,8 @@ scripts/             pictures of this page
 - **The phone reads the Wi-Fi code but doesn't connect:** check the security type and the capital letters in the name and in the password. For a network that doesn't show up in the list, tick **Hidden network**.
 - **The bank refuses the Pix code:** check in your bank's app that the key is active. The code is static, so it doesn't expire and can be paid more than once.
 - **The history is gone:** it lives in the browser. Clearing the site's data or using a private window erases it.
+- **It doesn't open without internet:** make one code or open **Scan** while you are online, and wait a few seconds. Clearing the site's data erases the copy, and a browser set to save data doesn't download it.
+- **The app is not in the Android Share menu:** install it from Chrome and open it once. The iPhone doesn't let sites receive shared images: use **Scan**.
 - **Something failed on `dev.cmd`:** the whole output is in `dev.log`, in the project folder.
 
 ## Contributing
