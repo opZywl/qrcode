@@ -11,6 +11,7 @@ interface PhoneHintProps {
 }
 
 const LOCAL_NUMBER_RE = /^[2-9]\d{6,8}$/
+const WITHOUT_COUNTRY_RE = /^\d{7,}$/
 
 export function PhoneHint({ value, whatsapp = false }: PhoneHintProps) {
   const { t, language } = useLanguage()
@@ -34,11 +35,12 @@ export function PhoneHint({ value, whatsapp = false }: PhoneHintProps) {
     return reading.problem === "areaCode" ? <Warning>{t(PAYLOAD_ERROR_MESSAGES.phoneAreaCode)}</Warning> : example
   }
 
+  const soPerto = (language === "pt" ? LOCAL_NUMBER_RE : WITHOUT_COUNTRY_RE).test(reading.value)
   const label = t({ pt: "Número no QR", en: "Number in the QR", es: "Número en el QR" })
   return (
     <>
       {label}: <span className="font-medium text-foreground">{reading.formatted}</span>
-      {LOCAL_NUMBER_RE.test(reading.value) ? (
+      {soPerto ? (
         <Warning>
           {" "}
           {t({

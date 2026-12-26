@@ -20,8 +20,16 @@ const SPANISH_RE = /^34[5-9]\d{8}$/
 const CARRIER_RE = /^0[\s.-]*\d{2}[\s.()-]+(\d{2}[\s.()-]+(?:9[\s.-]*)?\d{4}[\s.-]*\d{4})$/
 const SHORT_RE = /^\d{3,9}$/
 const SERVICE_RE = /^0(?:[3589]00|303)\d{6,7}$/
-const SERVICE_ABROAD_RE = /^(?:0[38]\d{8,9}|0120\d{6}|1[38]00\d{6,7}|[68]00\d{7}|01800\d{7,8})$/
-const ONE_IS_NOT_COUNTRY_RE = /^1\d+\D/
+const SERVICES_ABROAD = [
+  "0(?:303|330|333|343|344|345|370|371|808|810|843|844|845|870|871)\\d{6,7}",
+  "(?:0120|0508|0818|0860|0861|1300)\\d{6}",
+  "1800\\d{6,7}",
+  "[68]00\\d{7}",
+  "01800\\d{7,8}",
+]
+const SERVICE_ABROAD_RE = new RegExp(`^(?:${SERVICES_ABROAD.join("|")})$`)
+const TOLL_FREE_ABROAD_RE = /^[^\d+]*1800\D/
+const COUNTRY_ONE_RE = /^\D*1(?:\D|\d{10}\D*$|\d{3}\D+\d{3}\D*\d{4}\D*$|\d{6}\D+\d{4}\D*$)/
 
 export function normalizePhone(raw: string): string {
   const digits = raw.replace(/\D/g, "")
@@ -89,7 +97,7 @@ function readInternational(digits: string): PhoneReading {
 function completeNumber(digits: string, text: string, language: AppLanguage): string | null {
   const afterCountry = /^55(\d{10,11})$/.exec(digits)?.[1] ?? ""
   if (language !== "pt") {
-    const isNorthAmerican = NORTH_AMERICAN_RE.test(digits) && !ONE_IS_NOT_COUNTRY_RE.test(text) && !isBrazilianNumber(digits)
+    const isNorthAmerican = NORTH_AMERICAN_RE.test(digits) && COUNTRY_ONE_RE.test(text) && !isBrazilianNumber(digits)
     return isNorthAmerican || isBrazilianNumber(afterCountry) ? `+${digits}` : null
   }
   const national = [digits.replace(/^0/, ""), afterCountry].find(isBrazilianNumber)
@@ -143,7 +151,8 @@ export function readPhone(raw: string, language: AppLanguage = "pt"): PhoneReadi
   }
 
   const number = toNumber(text, language)
-  return readComplete(number, text, language) ?? (dialsAsTyped(number, language) ? success(number) : failure("invalid"))
+  const complete = TOLL_FREE_ABROAD_RE.test(text) ? null : readComplete(number, text, language)
+  return complete ?? (dialsAsTyped(number, language) ? success(number) : failure("invalid"))
 }
 
 export function readWhatsApp(raw: string, language: AppLanguage = "pt"): PhoneReading {

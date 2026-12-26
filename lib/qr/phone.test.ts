@@ -102,19 +102,42 @@ describe("número sem + fora do português", () => {
   })
 
   it("linha de atendimento de cada país fica como foi digitada", () => {
-    for (const raw of ["0810 555 1234", "01 8000 123 456", "600 123 4567", "800 123 4567", "1800 123 456", "1300 123 456", "0808 157 0192", "0120-123-456", "1800 123 4567"]) {
+    const linhas = [
+      ...["0810 555 1234", "01 8000 123 456", "600 123 4567", "800 123 4567", "1800 123 456", "1300 123 456", "0808 157 0192"],
+      ...["0120-123-456", "1800 123 4567", "0345 600 1234", "0818 123 456", "0860 123 456", "0508 123 456"],
+    ]
+    for (const raw of linhas) {
       for (const language of ["en", "es"] as const) {
         expect(value(readPhone(raw, language)), raw).toBe(raw.replace(/\D/g, ""))
       }
     }
+    expect(value(readWhatsApp("1800-555-1234", "en"))).toBe("+18005551234")
+    for (const raw of ["1-800-555-1234", "+1800 555 1234", "(+1800) 555-1234", "00 1800 555 1234"]) {
+      expect(value(readPhone(raw, "en")), raw).toBe("+18005551234")
+    }
   })
 
-  it("o 1 só é o país quando vem separado ou quando não há separação nenhuma", () => {
-    for (const raw of ["1 212 555 1234", "1-212-555-1234", "(1) 212 555 1234", "12125551234"]) {
-      expect(value(readWhatsApp(raw, "en")), raw).toBe("+12125551234")
+  it("número com código de área pede o país, mesmo começando com 03 ou 08", () => {
+    for (const raw of ["0341 456 7890", "0 81 3614-0669", "0813 6140 669", "0351 422 3344", "01202 123456"]) {
+      for (const language of ["en", "es"] as const) {
+        expect(value(readPhone(raw, language)), raw).toBe("invalid")
+      }
     }
-    expect(value(readPhone("138 1234 5678", "en"))).toBe("invalid")
-    expect(value(readWhatsApp("138 1234 5678", "es"))).toBe("invalid")
+  })
+
+  it("reconhece o 1 do país nas formas de escrever dos Estados Unidos", () => {
+    const juntos = ["12125551234", "12125551234.", "1212-555-1234", "1212 555 1234", "(1212) 555-1234", "1212 5551234", "1212555-1234"]
+    for (const raw of ["1 212 555 1234", "1-212-555-1234", "1.212.555.1234", "(1) 212 555 1234", ...juntos]) {
+      expect(value(readPhone(raw, "en")), raw).toBe("+12125551234")
+      expect(value(readWhatsApp(raw, "es")), raw).toBe("+12125551234")
+    }
+  })
+
+  it("o 1 colado em outro agrupamento não é o país", () => {
+    for (const raw of ["138 1234 5678", "138-1234-5678", "13 81 23 45 67 8"]) {
+      expect(value(readPhone(raw, "en")), raw).toBe("invalid")
+      expect(value(readWhatsApp(raw, "es")), raw).toBe("invalid")
+    }
   })
 })
 

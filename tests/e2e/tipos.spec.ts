@@ -62,8 +62,12 @@ test("em inglês não completa o número com o código do Brasil", async ({ brow
   const campo = pagina.locator("#campo-telefonePara")
   await campo.fill("(212) 555-1234")
   await expect(pagina.getByText("With + and the country code").first()).toBeVisible()
-  await campo.fill("1 (212) 555-1234")
-  await expect(pagina.getByText("+1 (212) 555-1234").first()).toBeVisible()
+  for (const numero of ["1 (212) 555-1234", "1212-555-1234"]) {
+    await campo.fill(numero)
+    await expect(pagina.getByText("+1 (212) 555-1234").first()).toBeVisible()
+  }
+  await campo.fill("0800 555 1234")
+  await expect(pagina.getByText("it only works in the same region or country").first()).toBeVisible()
   await contexto.close()
 })
 
