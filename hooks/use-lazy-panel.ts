@@ -3,6 +3,8 @@ import { useLanguage } from "@/components/language-provider"
 import { toast } from "@/hooks/use-toast"
 import { MESSAGES } from "@/lib/messages"
 
+let lastRequest = 0
+
 export function useLazyPanel<T>(load: () => Promise<T>) {
   const { t } = useLanguage()
   const [Panel, setPanel] = useState<T | null>(null)
@@ -13,12 +15,17 @@ export function useLazyPanel<T>(load: () => Promise<T>) {
   }, [load])
 
   const abrir = useCallback(async () => {
+    const request = ++lastRequest
     try {
       const loaded = await load()
       setPanel(() => loaded)
-      setAberto(true)
+      if (request === lastRequest) {
+        setAberto(true)
+      }
     } catch {
-      toast({ variant: "destructive", title: t(MESSAGES.panelFailedTitle), description: t(MESSAGES.panelFailed) })
+      if (request === lastRequest) {
+        toast({ variant: "destructive", title: t(MESSAGES.panelFailedTitle), description: t(MESSAGES.panelFailed) })
+      }
     }
   }, [load, t])
 
