@@ -195,7 +195,18 @@ describe("cópia para usar sem internet", () => {
       serve({ "/": page(CHUNK), [CHUNK]: "codigo", [ICON]: `icone ${version}` })
       await start(version, [CHUNK, ICON]).life("install")
     }
+    network.mockRejectedValue(new TypeError("sem rede"))
     expect(await (await start("2", [CHUNK, ICON]).ask(ICON))?.text()).toBe("icone 2")
+  })
+
+  it("com rede, pega os ícones e o manifesto do servidor, e usa a cópia quando ele falha", async () => {
+    serve({ "/": page(CHUNK), [CHUNK]: "codigo", [ICON]: "icone" })
+    const worker = start("1", [CHUNK, ICON])
+    await worker.life("install")
+    serve({ [ICON]: "icone de outro projeto" })
+    expect(await (await worker.ask(ICON))?.text()).toBe("icone de outro projeto")
+    serve({})
+    expect(await (await worker.ask(ICON))?.text()).toBe("icone")
   })
 
   it("não se mete em outros endereços", async () => {

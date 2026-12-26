@@ -77,8 +77,12 @@ async function openHome(event) {
 }
 
 async function openFile(request, pathname) {
+  const online = pathname.startsWith(STATIC) ? undefined : await fetch(request).catch(() => undefined)
+  if (online?.ok) {
+    return online
+  }
   const saved = await findSaved(pathname)
-  return saved ? new Response(saved.body, saved) : fetch(request)
+  return saved ? new Response(saved.body, saved) : (online ?? fetch(request))
 }
 
 async function keepShared(content, type) {
