@@ -1,5 +1,5 @@
 import { FRAME_LABELS } from "@/lib/qr/labels"
-import type { QrEventPayload } from "@/lib/qr/monitoring"
+import { LOCAL_ADDRESS, type QrEventPayload } from "@/lib/qr/monitoring"
 import type { TipoConteudoQR } from "@/lib/qr/types"
 
 export const DISCORD_TIMEZONE = "America/Sao_Paulo"
@@ -41,8 +41,9 @@ export function formatBrasilia(date: Date): string {
   }).format(date)
 }
 
-function codeBlock(value: string): string {
-  return `\`\`\`${value.replace(/`/g, "'") || "—"}\`\`\``
+function contentSummary({ caracteres, dominio }: QrEventPayload): string {
+  const count = `${caracteres} ${caracteres === 1 ? "caractere" : "caracteres"}`
+  return dominio ? `${dominio === LOCAL_ADDRESS ? "endereço local" : dominio} (${count})` : count
 }
 
 function countryCode(value: string | null): string {
@@ -72,7 +73,7 @@ export function buildDiscordMessage(event: QrEventPayload, country: string | nul
             value: `${countryCode(country)} • ${event.dispositivo === "mobile" ? "Mobile" : "Desktop"} • ${event.idioma.toUpperCase()}`,
             inline: true,
           },
-          { name: "Conteúdo", value: codeBlock(event.resumo), inline: false },
+          { name: "Conteúdo", value: `\`\`\`${contentSummary(event)}\`\`\``, inline: false },
           {
             name: "Visual",
             value: `${event.tamanho}px • Correção ${event.nivel} • Margem ${event.margem}\nCores \`${event.corFrente}\` / \`${event.corFundo}\``,

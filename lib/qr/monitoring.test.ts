@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { buildQrEventPayload, parseQrEventPayload, summarizeForLog } from "./monitoring"
-import { buildQrPayload } from "./payload"
+import { buildQrEventPayload, LOCAL_ADDRESS, parseQrEventPayload } from "./monitoring"
+import { buildQrPayload, QR_BYTE_CAPACITY } from "./payload"
 import { CONTENT_TYPES, DEFAULT_CONTENT, pickContentFields, type EntradaQRCode, type QrContentFields, type TipoConteudoQR } from "./types"
 
 function entry(patch: Partial<EntradaQRCode>): EntradaQRCode {
@@ -114,15 +114,15 @@ describe("resumo sem dado pessoal", () => {
   it.each(CONTENT_TYPES)("%s: manda só o domínio, se for link, e o tamanho", (tipo) => {
     const { fields, domain, secrets } = SAMPLES[tipo]
     const item = generated(tipo, fields)
-    const payload = buildQrEventPayload(
+    const { caracteres, ...rest } = buildQrEventPayload(
       { ...item, habilitarCustomizacaoFrame: true, tipoFrameSelecionado: "textBottom", textoFrame: "Texto da moldura", tags: ["Etiqueta particular"] },
       "pt",
       "mobile",
     )
-    const count = `${Array.from(item.valorQR).length} caracteres`
-    const sent = JSON.stringify({ ...payload, resumo: payload.resumo.replace(count, "") }).toLowerCase()
+    const sent = JSON.stringify(rest).toLowerCase()
 
-    expect(payload.resumo).toBe(domain ? `${domain} (${count})` : count)
+    expect(caracteres).toBe(Array.from(item.valorQR).length)
+    expect(rest.dominio).toBe(domain ?? null)
     for (const secret of [...secrets, "Texto da moldura", "Etiqueta particular"]) {
       expect(sent).not.toContain(secret.toLowerCase())
     }
@@ -138,21 +138,18 @@ describe("resumo sem dado pessoal", () => {
       ["javascript:alert(1)", null],
       ["https://ana:segredo@site.example/p", null],
       ["https://wa.me/5511988887777", "wa.me"],
-      ["http://192.168.0.15/painel", "endereço local"],
-      ["localhost:3000/admin", "endereço local"],
+      ["http://192.168.0.15/painel", LOCAL_ADDRESS],
+      ["localhost:3000/admin", LOCAL_ADDRESS],
+      ["https://pão.example/promo", "xn--po-sia.example"],
+      ["https://minha_loja.example/a", "minha_loja.example"],
     ]
-    for (const [text, domain] of pasted) {
-      const item = generated("url", { inputUrl: text })
-      const count = `${Array.from(item.valorQR).length} caracteres`
-      expect(summarizeForLog(item)).toBe(domain ? `${domain} (${count})` : count)
+    for (const [text, dominio] of pasted) {
+      const event = buildQrEventPayload(generated("url", { inputUrl: text }), "pt", "mobile")
+      expect(event.dominio, text).toBe(dominio)
+      expect(parseQrEventPayload(event), text).toEqual(event)
     }
   })
 
-  it("não diz o tipo da chave PIX nem se a rede tem senha", () => {
-    expect(summarizeForLog(generated("pix", { pixChave: "529.982.247-25", pixNome: "Ana", pixCidade: "Santos" }))).toMatch(/^\d+ caracteres$/)
-    expect(summarizeForLog(generated("wifi", { wifiSsid: "Praça", wifiEncriptacao: "nopass" }))).toMatch(/^\d+ caracteres$/)
-    expect(summarizeForLog(generated("url", { inputUrl: "a" }))).toBe("1 caractere")
-  })
 })
 
 describe("payload do evento", () => {
@@ -182,6 +179,9 @@ describe("payload do evento", () => {
     expect(parseQrEventPayload({ ...payload, corFrente: "red" })).toBeNull()
     expect(parseQrEventPayload({ ...payload, textoMoldura: "Promo" })).toBeNull()
     expect(parseQrEventPayload(null)).toBeNull()
-    expect(parseQrEventPayload({ ...payload, resumo: "x".repeat(5000) })?.resumo.length).toBe(200)
+    expect(parseQrEventPayload({ ...payload, caracteres: "14" })).toBeNull()
+    expect(parseQrEventPayload({ ...payload, dominio: "Senha do cofre: 4821" })).toBeNull()
+    expect(parseQrEventPayload({ ...payload, dominio: undefined })).toBeNull()
+    expect(parseQrEventPayload({ ...payload, caracteres: 1e12, resumo: "texto livre" })).toEqual({ ...payload, caracteres: QR_BYTE_CAPACITY.L })
   })
 })

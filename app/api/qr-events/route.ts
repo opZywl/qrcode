@@ -34,15 +34,11 @@ function clientIp(request: NextRequest): string {
 
 function isSameOrigin(request: NextRequest): boolean {
   const fetchSite = request.headers.get("sec-fetch-site")
-  if (fetchSite && fetchSite !== "same-origin") {
-    return false
-  }
-  const origin = request.headers.get("origin")
-  if (!origin) {
+  if (fetchSite) {
     return fetchSite === "same-origin"
   }
   try {
-    return new URL(origin).host === request.headers.get("host")
+    return new URL(request.headers.get("origin") ?? "").host === request.headers.get("host")
   } catch {
     return false
   }

@@ -71,6 +71,11 @@ describe("rota de monitoramento", () => {
     expect((await post(request({ headers: { origin: "" } }))).status).toBe(403)
   })
 
+  it("aceita o próprio site atrás de um servidor que troca o Host", async () => {
+    expect((await post(request({ headers: { host: "127.0.0.1:3000", "sec-fetch-site": "same-origin" } }))).status).toBe(204)
+    expect((await post(request({ headers: { host: "127.0.0.1:3000" } }))).status).toBe(403)
+  })
+
   it("recusa corpo que não é JSON declarado com 415", async () => {
     expect((await post(request({ headers: { "content-type": "text/plain" } }))).status).toBe(415)
   })
@@ -100,9 +105,9 @@ describe("rota de monitoramento", () => {
     await vi.waitFor(() => expect(cancelled).toBe(true))
   })
 
-  it("lê acento partido entre dois pedaços do corpo", async () => {
-    const bytes = new TextEncoder().encode(JSON.stringify({ ...EVENT, resumo: "Cardápio" }))
-    const cut = bytes.findIndex((byte) => byte > 127) + 1
+  it("junta o corpo que chega em dois pedaços", async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify(EVENT))
+    const cut = Math.floor(bytes.length / 2)
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(bytes.slice(0, cut))
@@ -112,7 +117,16 @@ describe("rota de monitoramento", () => {
     })
     expect((await post(request({ body }))).status).toBe(204)
     await pending[0]()
-    expect(String(fetchMock.mock.calls[0][1].body)).toContain("Cardápio")
+    expect(String(fetchMock.mock.calls[0][1].body)).toContain("loja.example (")
+  })
+
+  it("nunca leva texto livre para o Discord", async () => {
+    for (const dominio of ["Ligue para nós", "[Abrir](https://evil.example)", "@everyone", "loja.example\n@here", `${"a".repeat(260)}.example`]) {
+      expect((await post(request({ body: JSON.stringify({ ...EVENT, dominio }) }))).status, dominio).toBe(400)
+    }
+    expect((await post(request({ body: JSON.stringify({ ...EVENT, resumo: "Ligue para nós" }) }))).status).toBe(204)
+    await pending[0]()
+    expect(String(fetchMock.mock.calls[0][1].body)).not.toContain("Ligue")
   })
 
   it("recusa JSON quebrado, vazio ou fora do formato com 400", async () => {

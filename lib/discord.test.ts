@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { buildDiscordMessage, formatBrasilia, isDiscordWebhookUrl } from "./discord"
 import { FRAME_LABELS } from "./qr/labels"
-import type { QrEventPayload } from "./qr/monitoring"
+import { LOCAL_ADDRESS, type QrEventPayload } from "./qr/monitoring"
 import { FRAME_TYPES } from "./qr/types"
 
 const EVENT: QrEventPayload = {
   tipo: "url",
-  resumo: "site.com/`x` @everyone",
+  caracteres: 42,
+  dominio: "loja.example",
   tamanho: 256,
   nivel: "H",
   margem: 4,
@@ -37,7 +38,7 @@ describe("buildDiscordMessage", () => {
     expect(message.allowed_mentions).toEqual({ parse: [] })
     expect(fields["Criado em"]).toContain("13:59:16 (horário de Brasília)")
     expect(fields["Criado em"]).toContain(`<t:${Math.floor(now.getTime() / 1000)}:F>`)
-    expect(fields["Conteúdo"]).toBe("```site.com/'x' @everyone```")
+    expect(fields["Conteúdo"]).toBe("```loja.example (42 caracteres)```")
     expect(fields["Personalizações"]).toBe("Logo\nMoldura: Texto embaixo (texto próprio)")
     expect(fields["Origem"]).toBe("BR • Mobile • PT")
     expect(message.embeds[0].timestamp).toBe("2026-09-29T16:59:16.000Z")
@@ -45,6 +46,14 @@ describe("buildDiscordMessage", () => {
 })
 
 describe("campos do embed", () => {
+  it("diz o domínio só quando há um, e o tamanho sempre", () => {
+    const content = (patch: Partial<QrEventPayload>) =>
+      buildDiscordMessage({ ...EVENT, ...patch }, "BR", new Date(0)).embeds[0].fields.find((field) => field.name === "Conteúdo")?.value
+    expect(content({ dominio: null })).toBe("```42 caracteres```")
+    expect(content({ dominio: null, caracteres: 1 })).toBe("```1 caractere```")
+    expect(content({ dominio: LOCAL_ADDRESS })).toBe("```endereço local (42 caracteres)```")
+  })
+
   it("usa os mesmos nomes de moldura da tela", () => {
     for (const moldura of FRAME_TYPES.filter((tipo) => tipo !== "none")) {
       const message = buildDiscordMessage({ ...EVENT, logo: false, moldura, textoMoldura: false }, "BR", new Date(0))
