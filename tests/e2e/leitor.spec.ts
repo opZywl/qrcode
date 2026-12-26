@@ -139,6 +139,8 @@ test("lê pela câmera, não repete o mesmo código e guarda a leitura", async (
 })
 
 test.describe("com a internet lenta", () => {
+  test.use({ serviceWorkers: "block" })
+
   test("ir para a câmera no meio de uma foto difícil não deixa a câmera esperando", async ({ gerador, page, context }) => {
     await context.clearPermissions()
     await page.route("**/*.wasm", () => undefined)
@@ -181,7 +183,7 @@ test.describe("com a internet lenta", () => {
 })
 
 test.describe("com a internet caída", () => {
-  test.use({ erroEsperado: /Failed to load resource/ })
+  test.use({ erroEsperado: /Failed to load resource/, serviceWorkers: "block" })
 
   test("o aviso fala da internet, e não da foto nem da câmera", async ({ gerador, page }) => {
     await page.route(/turbopack-worker/, (route) => route.abort())
