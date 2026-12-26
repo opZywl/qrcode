@@ -9,7 +9,7 @@ A licença MIT do arquivo [LICENSE](LICENSE) cobre o código deste repositório.
 | Lucide | Símbolo do QR Code, em `public`, `app/opengraph-image.png` e `docs/assets`, e ícones da interface | Lucide Icons and Contributors | ISC (texto abaixo) |
 | ZXing-C++, no pacote `zxing-wasm` | `zxing_reader.wasm`, o leitor de QR Code | Autores do [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) e Ze-Zheng Wu | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) no ZXing-C++ e MIT no `zxing-wasm` (texto abaixo) |
 | jsQR | O leitor que testa cada desenho e que lê onde o WebAssembly não roda | Autores do [jsQR](https://github.com/cozmo/jsQR) | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
-| Next.js, React, Radix UI, uqr e as demais dependências do `package.json` | Código do site | Autores de cada pacote | MIT, ISC ou Apache 2.0. O texto de cada licença vem no pacote que o npm instala. |
+| Next.js, React, Radix UI, uqr e as demais dependências do `package.json` | Código do site | Autores de cada pacote | MIT, ISC ou Apache 2.0, e MPL 2.0 no `@axe-core/playwright`, que só roda nos testes. O texto de cada licença vem no pacote que o npm instala. |
 
 ## SIL Open Font License 1.1 (Space Grotesk)
 
