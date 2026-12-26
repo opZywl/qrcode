@@ -5,6 +5,10 @@ updates:
     schedule:
       interval: weekly
       day: monday
+      time: "08:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     labels:
       - dependencies
@@ -32,9 +36,20 @@ updates:
           - version-update:semver-major
 
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
-      interval: monthly
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     labels:
       - dependencies
+    groups:
+      actions:
+        patterns:
+          - "*"

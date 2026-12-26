@@ -2,45 +2,214 @@ name: CI
 
 on:
   push:
-  pull_request:
     branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 9 * * 1"
   workflow_dispatch:
 
-concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+permissions: {}
 
-permissions:
-  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
-  checks:
-    name: Types, lint, tests and build
+  code:
+    name: Types and lint
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Set up the project
+        uses: $/.github/actions/preparar
 
-      - name: Typecheck
+      - name: Types
         run: npm run typecheck
 
       - name: Lint
         run: npm run lint
 
-      - name: Unit tests
+  unit:
+    name: Unit tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.12", "24", "26"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the project
+        uses: $/.github/actions/preparar
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Tests
+        if: matrix.node != '24'
         run: npm test
 
-      - name: Production build
+      - name: Tests with coverage
+        if: matrix.node == '24'
+        run: npm run test:coverage
+
+  packages:
+    name: Packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the project
+        uses: $/.github/actions/preparar
+
+      - name: Known flaws
+        run: npm audit --omit=dev
+
+      - name: Signatures
+        run: npm audit signatures
+
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the project
+        uses: $/.github/actions/preparar
+
+      - name: Build
         run: npm run build
+
+      - name: Keep the site for the next jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: |
+            .next
+            !.next/cache
+            !.next/dev
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  screens:
+    name: Screens (${{ matrix.name }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Chromium 1/2, project: chromium, browser: chromium, shard: 1/2 }
+          - { name: Chromium 2/2, project: chromium, browser: chromium, shard: 2/2 }
+          - { name: Firefox, project: firefox, browser: firefox, shard: 1/1 }
+          - { name: Safari, project: webkit, browser: webkit, shard: 1/1 }
+          - { name: Android, project: android, browser: chromium, shard: 1/1 }
+          - { name: iPhone, project: iphone, browser: webkit, shard: 1/1 }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the project
+        uses: $/.github/actions/preparar
+
+      - name: Get the site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: .next
+
+      - name: Install the browser
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: npx --no-install playwright install --with-deps --only-shell "$BROWSER"
+
+      - name: Test the screens
+        env:
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+        run: npx --no-install playwright test --project="$PROJECT" --shard="$SHARD"
+
+      - name: Keep the report of what failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-${{ strategy.job-index }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  speed:
+    name: Lighthouse
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the project
+        uses: $/.github/actions/preparar
+
+      - name: Get the site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: .next
+
+      - name: Measure on a phone and on a computer
+        run: npm run lighthouse
+
+  result:
+    name: CI
+    if: always()
+    needs: [code, unit, packages, build, screens, speed]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Everything passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

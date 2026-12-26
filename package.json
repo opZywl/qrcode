@@ -22,6 +22,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright install --only-shell chromium firefox webkit && next build && playwright test",
     "check": "npm run typecheck && npm run lint && npm run test",
+    "lighthouse": "node scripts/lighthouse.mjs",
     "captures": "node scripts/captures.mjs"
   },
   "dependencies": {
