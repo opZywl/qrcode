@@ -2,6 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useLanguage } from "@/components/language-provider"
 import { fieldId, type ChangeContentField } from "@/components/qr-code/content/fields"
 import type { EarlyInput } from "@/hooks/use-early-input"
+import { runsAsApp } from "@/hooks/use-install-prompt"
 import { changeLibrary, useQrLibrary } from "@/hooks/use-qr-library"
 import { toast } from "@/hooks/use-toast"
 import type { TranslationValue } from "@/lib/i18n"
@@ -301,7 +302,9 @@ export function useQrStudio(siteUrl: string) {
   const abrirTipo = useCallback(
     (next: TipoConteudoQR) => {
       mudarTipo(next)
-      salvar((current) => ({ ...current, tiposVisiveis: withVisibleType(next, current.tiposVisiveis) }))
+      if (runsAsApp()) {
+        salvar((current) => ({ ...current, tiposVisiveis: withVisibleType(next, current.tiposVisiveis) }))
+      }
     },
     [mudarTipo, salvar],
   )

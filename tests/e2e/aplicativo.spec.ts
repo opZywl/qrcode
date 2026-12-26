@@ -13,6 +13,33 @@ async function copiaGuardada(page: Page) {
   })
 }
 
+async function comoAplicativo(page: Page) {
+  await page.addInitScript(() => {
+    const original = window.matchMedia.bind(window)
+    window.matchMedia = (query) => original(query === "(display-mode: standalone)" ? "all" : query)
+  })
+}
+
+function compartilhar(page: Page, { texto, imagem }: { texto?: string; imagem?: Buffer }) {
+  return page.evaluate(
+    ({ texto, imagem }) => {
+      const form = Object.assign(document.createElement("form"), { method: "post", action: "/compartilhar", enctype: "multipart/form-data" })
+      if (texto) {
+        form.append(Object.assign(document.createElement("input"), { name: "texto", value: texto }))
+      }
+      if (imagem) {
+        const bytes = Uint8Array.from(atob(imagem), (char) => char.charCodeAt(0))
+        const arquivos = new DataTransfer()
+        arquivos.items.add(new File([bytes], "conversa.png", { type: "image/png" }))
+        form.append(Object.assign(document.createElement("input"), { type: "file", name: "imagem", files: arquivos.files }))
+      }
+      document.body.append(form)
+      form.submit()
+    },
+    { texto, imagem: imagem?.toString("base64") },
+  )
+}
+
 test("depois do primeiro código, abre, gera e lê sem internet", async ({ gerador, page, context }) => {
   await gerador.campo("inputUrl").fill(LINK)
   await gerador.gerar()
@@ -67,17 +94,8 @@ test("imagem compartilhada com o aplicativo abre no leitor", async ({ gerador, p
   await gerador.campo("inputUrl").fill("primeiro código")
   await gerador.gerar()
   await copiaGuardada(page)
-  const png = (await qrPng(LINK)).toString("base64")
-  await page.evaluate((base64) => {
-    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
-    const arquivos = new DataTransfer()
-    arquivos.items.add(new File([bytes], "conversa.png", { type: "image/png" }))
-    const form = Object.assign(document.createElement("form"), { method: "post", action: "/compartilhar", enctype: "multipart/form-data" })
-    const campo = Object.assign(document.createElement("input"), { type: "file", name: "imagem", files: arquivos.files })
-    form.append(campo)
-    document.body.append(form)
-    form.submit()
-  }, png)
+  await comoAplicativo(page)
+  await compartilhar(page, { imagem: await qrPng(LINK) })
   const leitor = page.getByRole("dialog")
   await expect(leitor.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK)
   await expect(page).toHaveURL(/\/$/)
@@ -92,12 +110,8 @@ test("texto compartilhado abre no formulário certo", async ({ gerador, page }) 
   await gerador.campo("inputUrl").fill("primeiro código")
   await gerador.gerar()
   await copiaGuardada(page)
-  await page.evaluate(() => {
-    const form = Object.assign(document.createElement("form"), { method: "post", action: "/compartilhar", enctype: "multipart/form-data" })
-    form.append(Object.assign(document.createElement("input"), { name: "texto", value: "tel:+5511900000000" }))
-    document.body.append(form)
-    form.submit()
-  })
+  await comoAplicativo(page)
+  await compartilhar(page, { texto: "tel:+5511900000000" })
   await expect(page.locator('input[name="tipo"][value="phone"]')).toBeChecked()
   await expect(gerador.campo("telefonePara")).toHaveValue(/11.*90000.*0000/)
 })
@@ -107,7 +121,29 @@ test("atalhos abrem o tipo e o leitor, e o endereço volta ao normal", { tag: "@
   await expect(page.locator('input[name="tipo"][value="pix"]')).toBeChecked()
   await expect(gerador.campo("pixChave")).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
+  await comoAplicativo(page)
   await gerador.abrir("/?abrir=leitor")
   await expect(page.getByRole("dialog", { name: "ESCANEAR." })).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
+})
+
+test("fora do aplicativo, um link de outro site não abre a câmera nem preenche o formulário", async ({ gerador, page }) => {
+  await gerador.campo("inputUrl").fill("primeiro código")
+  await gerador.gerar()
+  await copiaGuardada(page)
+  await compartilhar(page, { texto: "tel:+5511900000000" })
+  await expect(page).toHaveURL(/\/$/)
+  await gerador.pronto()
+  await expect.poll(() => page.evaluate(async () => (await caches.open("/recebido")).keys().then((itens) => itens.length))).toBe(0)
+  await expect(gerador.campo("inputUrl")).toHaveValue("")
+
+  await gerador.abrir("/?abrir=leitor")
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole("dialog")).toBeHidden()
+
+  const guardados = () => page.evaluate(() => Object.values({ ...localStorage }).join())
+  const antes = await guardados()
+  await gerador.abrir("/?tipo=pix")
+  await expect(gerador.campo("pixChave")).toBeVisible()
+  expect(await guardados()).toBe(antes)
 })

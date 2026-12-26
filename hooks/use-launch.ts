@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from "react"
+import { runsAsApp } from "@/hooks/use-install-prompt"
 import { readLaunch, withoutLaunch } from "@/lib/qr/launch"
 import type { TipoConteudoQR } from "@/lib/qr/types"
 import { takeShared } from "@/lib/shared-item"
@@ -20,6 +21,9 @@ export function useLaunch({ onTipo, onLeitor, onTexto }: LaunchActions) {
       onTipo(tipo)
     }
     const item = recebido ? await takeShared().catch(() => null) : null
+    if (!runsAsApp()) {
+      return
+    }
     if (typeof item === "string") {
       onTexto(item)
     } else if (leitor) {
