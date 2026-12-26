@@ -126,7 +126,7 @@ const shots = {
     await tab(page, "frame")
     await page.locator("#visual-opcoes [role=tabpanel] .grid-cols-3 button").nth(4).click()
     await page.locator("#visual-moldura-texto").fill(language.frameText)
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }))
     await page.waitForTimeout(600)
     return page
   },
@@ -196,8 +196,9 @@ const phones = [
     const page = await open(PHONE, language, { theme: "light" })
     await fill(page, { inputUrl: LINK })
     await look(page, "sky")
-    await page.locator('button[aria-controls="visual-opcoes"]').evaluate((button) => button.scrollIntoView({ block: "start" }))
-    await page.evaluate(() => window.scrollBy(0, -16))
+    await page
+      .locator('button[aria-controls="visual-opcoes"]')
+      .evaluate((button) => window.scrollBy({ top: button.getBoundingClientRect().top - 270, behavior: "instant" }))
     await page.waitForTimeout(400)
     return page
   },
