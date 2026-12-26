@@ -1,0 +1,51 @@
+import { expect, test } from "./base"
+
+test("gerar pelo teclado leva ao botão de baixar", async ({ gerador, page }) => {
+  await gerador.campo("inputUrl").fill("teclado")
+  await gerador.botao("Gerar QR Code").focus()
+  await page.keyboard.press("Enter")
+  await expect(gerador.botao("Baixar PNG")).toBeFocused()
+})
+
+test("janelas devolvem o foco para o botão que abriu", { tag: "@todos" }, async ({ gerador, page }) => {
+  for (const nome of ["Escanear", "Tipos", "Histórico"] as const) {
+    await gerador.botao(nome).focus()
+    await page.keyboard.press("Enter")
+    await expect(page.getByRole("dialog")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog")).toBeHidden()
+    await expect(gerador.botao(nome)).toBeFocused()
+  }
+})
+
+test("apagar do histórico e desfazer só com o teclado", async ({ gerador, page }) => {
+  await gerador.campo("inputUrl").fill("para apagar")
+  await gerador.gerar()
+  const janela = await gerador.janela("Histórico")
+  await page.getByRole("button", { name: /^Apagar para apagar/ }).focus()
+  await page.keyboard.press("Enter")
+  await expect(gerador.botao("Desfazer")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(janela.locator("ul.space-y-3 > li")).toHaveCount(1)
+})
+
+test("limpar, resetar e começar de novo nunca perdem o foco", async ({ gerador, page }) => {
+  const semFoco = () => page.evaluate(() => document.activeElement === document.body)
+  const confirma = async () => {
+    await page.getByRole("alertdialog").getByRole("button").last().click()
+    await expect(page.getByRole("alertdialog")).toBeHidden()
+    expect(await semFoco()).toBe(false)
+  }
+  await gerador.tipo("wifi")
+  await gerador.campo("wifiSsid").fill("Cafe Demo")
+  await page.getByRole("button", { name: /^Limpar/ }).first().click()
+  await confirma()
+  await gerador.tipo("url")
+  await page.locator("#visual-opcoes [role=tabpanel] .grid-cols-4 button").nth(6).click()
+  await gerador.botao("Resetar").click()
+  await confirma()
+  await gerador.campo("inputUrl").fill("abc")
+  await gerador.gerar()
+  await gerador.botao("Começar de novo").click()
+  await confirma()
+})
