@@ -195,8 +195,7 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
 
         <footer className="mt-auto border-t border-border py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:border-t-0 sm:pt-6 sm:pb-0">
           <p className="text-center font-mono text-xs text-muted-foreground">
-            {t({ pt: "Feito com", en: "Made with", es: "Hecho con" })} <span aria-hidden>❤️</span>
-            <span className="sr-only">{t({ pt: "amor", en: "love", es: "amor" })}</span> {t({ pt: "por", en: "by", es: "por" })}{" "}
+            {t({ pt: "Feito por", en: "Made by", es: "Hecho por" })}{" "}
             <a
               href={LINKS.portfolio}
               target="_blank"

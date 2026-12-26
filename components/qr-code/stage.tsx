@@ -4,7 +4,7 @@ import { Check, LoaderCircle, TriangleAlert } from "lucide-react"
 import { useLanguage } from "@/components/language-provider"
 import { Discs } from "@/components/qr-code/discs"
 import { QrSceneSvg } from "@/components/qr-code/qr-scene-svg"
-import type { AppLanguage } from "@/lib/i18n"
+import type { TranslationValue } from "@/lib/i18n"
 import type { SceneCheck } from "@/lib/qr/check"
 import type { QrScene } from "@/lib/qr/scene"
 import type { StageState } from "@/lib/qr/studio"
@@ -27,10 +27,10 @@ interface FullStageProps extends StageProps {
 
 const MIN_PITCH = 4
 
-const WORDS: Record<StageState, Record<AppLanguage, readonly [string, string]>> = {
-  exemplo: { pt: ["EXEM", "PLO"], en: ["SAM", "PLE"], es: ["EJEM", "PLO"] },
-  previa: { pt: ["PRÉ", "VIA"], en: ["PRE", "VIEW"], es: ["VISTA", "PREVIA"] },
-  pronto: { pt: ["PRON", "TO."], en: ["REA", "DY."], es: ["LIS", "TO."] },
+const WORDS: Record<StageState, TranslationValue> = {
+  exemplo: { pt: "EXEMPLO", en: "SAMPLE", es: "EJEMPLO" },
+  previa: { pt: "PRÉVIA", en: "PREVIEW", es: "PREVIA" },
+  pronto: { pt: "PRONTO.", en: "READY.", es: "LISTO." },
 }
 
 function plateWidth(scene: QrScene, side: number): number {
@@ -41,21 +41,18 @@ function plateWidth(scene: QrScene, side: number): number {
 }
 
 function StageWord({ estado, className }: { estado: StageState; className?: string }) {
-  const { language } = useLanguage()
-  const [first, second] = WORDS[estado][language]
+  const { t } = useLanguage()
   return (
-    <p aria-hidden className={cn("font-display", className, "leading-[0.95]")}>
-      {first}
-      <br />
-      {second}
+    <p aria-hidden className={cn("font-display whitespace-nowrap", className, "leading-none")}>
+      {t(WORDS[estado])}
     </p>
   )
 }
 
-function StageData({ scene, nivel }: { scene: QrScene | null; nivel: NivelCorrecaoErro }) {
+function StageData({ scene, nivel, className }: { scene: QrScene | null; nivel: NivelCorrecaoErro; className?: string }) {
   const { t } = useLanguage()
   return (
-    <p className="text-right font-mono text-xs leading-4 font-medium">
+    <p className={cn("font-mono text-xs leading-4 font-medium", className)}>
       {scene ? `${scene.width} × ${scene.height}` : ""}
       <br />
       <span title={t({ pt: "Correção de erro", en: "Error correction", es: "Corrección de errores" })}>{t({ pt: `correção ${nivel}`, en: `level ${nivel}`, es: `corrección ${nivel}` })}</span>
@@ -101,8 +98,8 @@ export function Stage({ scene, estado, nivel, check, vez, carregando, comMoldura
     <div className={cn("relative isolate flex flex-col overflow-hidden rounded-xl bg-palco p-4 text-[#18181b]", className)}>
       <Discs vez={vez} className="size-352" />
       <div className="flex items-start justify-between gap-3">
-        <StageWord estado={estado} className="text-[2.2rem]" />
-        <StageData scene={scene} nivel={nivel} />
+        <StageWord estado={estado} className="text-[clamp(1.6rem,8.6vw,2.2rem)]" />
+        <StageData scene={scene} nivel={nivel} className="text-right" />
       </div>
       <div className="flex min-h-72 flex-1 items-center justify-center py-5">
         <span key={vez} className={cn("flex max-w-full transition-opacity duration-300", vez > 0 && "animate-imprime", carregando && "opacity-40")}>
@@ -123,15 +120,15 @@ export function Stage({ scene, estado, nivel, check, vez, carregando, comMoldura
 
 export function CompactStage({ scene, estado, nivel, carregando, comMoldura }: StageProps) {
   return (
-    <div className="relative isolate grid h-34 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 overflow-hidden rounded-xl bg-palco px-3.5 text-[#18181b]">
-      <Discs className="size-200" />
-      <StageWord estado={estado} className="self-start pt-3.5 text-xl" />
-      <span className={cn("flex transition-opacity duration-300", carregando && "opacity-40")}>
-        <Plate scene={scene} estado={estado} lado={112} comMoldura={comMoldura} />
-      </span>
-      <div className="self-end pb-3.5">
+    <div className="relative isolate flex h-34 items-center justify-between gap-2 overflow-hidden rounded-xl bg-palco px-3.5 text-[#18181b]">
+      <Discs className="left-[calc(100%-4.375rem)] size-280" />
+      <div className="flex min-w-0 flex-col justify-between self-stretch py-3.5">
+        <StageWord estado={estado} className="text-[clamp(1.35rem,7.4vw,1.85rem)]" />
         <StageData scene={scene} nivel={nivel} />
       </div>
+      <span className={cn("flex shrink-0 transition-opacity duration-300", carregando && "opacity-40")}>
+        <Plate scene={scene} estado={estado} lado={112} comMoldura={comMoldura} />
+      </span>
     </div>
   )
 }
