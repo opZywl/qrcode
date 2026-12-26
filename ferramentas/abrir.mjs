@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } fro
 import { createServer } from "node:net"
 import { join, resolve } from "node:path"
 import { setTimeout as esperar } from "node:timers/promises"
-import { stripVTControlCharacters, styleText } from "node:util"
+import { parseEnv, stripVTControlCharacters, styleText } from "node:util"
 
 const RAIZ = resolve(import.meta.dirname, "..")
 const REGISTRO = join(RAIZ, "dev.log")
@@ -15,6 +15,7 @@ const PASSOS = { dev: 4, prod: 5, check: 7, telas: 5 }
 const SEM_ABRIR = { check: checar, telas: testarTelas }
 const ENDERECOS = ["/", "/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/opengraph-image.png"]
 const NPM = "npm"
+const REGISTRO_NPM = "https://registry.npmjs.org/"
 
 const verde = (texto) => styleText("greenBright", texto)
 const amarelo = (texto) => styleText("yellowBright", texto)
@@ -124,11 +125,17 @@ async function instalar() {
   if (instalado()) return nota("Já estão em dia.")
   const inicio = performance.now()
   nota("Instalando com o npm. Na primeira vez leva um ou dois minutos.")
+  let instalando = true
+  const alcance = resposta(REGISTRO_NPM).then((status) => {
+    if (!status && instalando) nota(amarelo("O registro do npm não respondeu. Confira a internet: o npm ainda está tentando."))
+    return status
+  })
   const { codigo, linhas } = await executar(`${NPM} ci --no-audit --no-fund`)
+  instalando = false
   if (codigo) {
     const erros = linhas.filter((linha) => /^npm (ERR!|error)/.test(linha))
     const detalhes = (erros.length ? erros : linhas).slice(0, 8)
-    if (erros.some((linha) => /ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN/.test(linha))) detalhes.push("Confira a internet e abra de novo.")
+    if (!(await alcance)) detalhes.push("Confira a internet e abra de novo.")
     throw new Falha("O npm não conseguiu instalar as dependências.", detalhes)
   }
   nota(`Instaladas em ${duracao(inicio)}.`)
@@ -145,7 +152,7 @@ function lerWebhook() {
   if (process.env.DISCORD_WEBHOOK_URL) return true
   return [".env.local", ".env"].some((arquivo) => {
     try {
-      return /^\s*DISCORD_WEBHOOK_URL\s*=\s*\S+/m.test(readFileSync(arquivo, "utf8"))
+      return !!parseEnv(readFileSync(arquivo, "utf8")).DISCORD_WEBHOOK_URL
     } catch {
       return false
     }
