@@ -58,7 +58,7 @@ test("o manifesto só aponta para o que existe, com o tamanho certo", async ({ r
   }
   const envio = await request.post(manifesto.share_target.action, { maxRedirects: 0, multipart: { texto: "oi" } })
   expect(envio.status()).toBe(303)
-  expect(new URL(envio.headers().location ?? "").pathname).toBe("/")
+  expect(envio.headers().location).toBe("/")
 })
 
 test("a cópia para usar sem internet lista os arquivos da página", async ({ request }) => {

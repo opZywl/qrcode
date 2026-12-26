@@ -2,7 +2,7 @@ const HOME = "/"
 const PREFIX = "qrcode-"
 const CACHE = PREFIX + VERSION
 const STATIC = "/_next/static/"
-const SLOW_NETWORK_MS = 4000
+const SLOW_NETWORK_MS = self.location.hostname === "localhost" ? 60000 : 4000
 const SHARE = "/compartilhar"
 const SHARED = "/recebido"
 
@@ -25,7 +25,7 @@ async function fetchFile(file) {
   return response
 }
 
-async function install() {
+async function saveCopy() {
   const cache = await caches.open(CACHE)
   try {
     await cache.put(HOME, await fetchHome())
@@ -34,7 +34,17 @@ async function install() {
     await caches.delete(CACHE)
     throw error
   }
+}
+
+async function install() {
+  await saveCopy()
   await self.skipWaiting()
+}
+
+async function restoreCopy() {
+  if (!(await caches.match(HOME, { cacheName: CACHE }))) {
+    await saveCopy()
+  }
 }
 
 async function activate() {
@@ -45,8 +55,7 @@ async function activate() {
 
 async function findSaved(file) {
   try {
-    const current = await caches.open(CACHE)
-    return (await current.match(file)) ?? (await caches.match(file))
+    return (await caches.match(file, { cacheName: CACHE })) ?? (await caches.match(file))
   } catch {
     return undefined
   }
@@ -61,6 +70,7 @@ async function openHome(event) {
   event.waitUntil(settled)
   const first = await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, SLOW_NETWORK_MS))])
   if (first?.ok || first?.type === "opaqueredirect") {
+    event.waitUntil(restoreCopy().catch(() => undefined))
     return first
   }
   return (await findSaved(HOME)) ?? first ?? online

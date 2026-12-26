@@ -4,11 +4,15 @@ interface InstallPromptEvent extends Event {
   prompt: () => Promise<unknown>
 }
 
+export type InstallState = "manual" | "available" | "asked"
+
 const listeners = new Set<() => void>()
 let offer: InstallPromptEvent | null = null
+let state: InstallState = "manual"
 
 function change(next: InstallPromptEvent | null) {
   offer = next
+  state = next ? "available" : "asked"
   listeners.forEach((listener) => listener())
 }
 
@@ -19,7 +23,7 @@ function subscribe(listener: () => void) {
   }
 }
 
-async function install() {
+export async function install() {
   const current = offer
   change(null)
   await current?.prompt()
@@ -37,11 +41,10 @@ export function runsAsApp(): boolean {
   return window.matchMedia("(display-mode: standalone)").matches
 }
 
-export function useInstallPrompt(): (() => Promise<void>) | null {
-  const available = useSyncExternalStore(
+export function useInstallState(): InstallState {
+  return useSyncExternalStore(
     subscribe,
-    () => offer !== null,
-    () => false,
+    () => state,
+    () => "manual",
   )
-  return available ? install : null
 }

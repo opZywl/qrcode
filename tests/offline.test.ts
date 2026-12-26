@@ -31,7 +31,10 @@ class FakeCaches {
   async delete(name: string) {
     return this.stores.delete(name)
   }
-  async match(key: string) {
+  async match(key: string, { cacheName }: { cacheName?: string } = {}) {
+    if (cacheName) {
+      return this.stores.get(cacheName)?.match(key)
+    }
     for (const store of this.stores.values()) {
       const found = await store.match(key)
       if (found) {
@@ -54,10 +57,11 @@ function serve(pages: Record<string, string>) {
   })
 }
 
-function start(version: string, files: string[]) {
+function start(version: string, files: string[], hostname = "site.teste") {
+  const pending: Promise<unknown>[] = []
   const handlers = new Map<string, (event: unknown) => void>()
   const scope = {
-    location: { origin: ORIGIN },
+    location: { origin: ORIGIN, hostname },
     addEventListener: (name: string, handler: (event: unknown) => void) => handlers.set(name, handler),
     skipWaiting: vi.fn(async () => undefined),
     clients: { claim: vi.fn(async () => undefined) },
@@ -73,10 +77,10 @@ function start(version: string, files: string[]) {
     let answer: Promise<Response> | undefined
     const { method = "GET", mode = "cors", body } = init
     const request = { url: new URL(target, ORIGIN).href, method, mode, formData: async () => body }
-    handlers.get("fetch")?.({ request, respondWith: (value: Promise<Response>) => (answer = value), waitUntil: () => undefined })
+    handlers.get("fetch")?.({ request, respondWith: (value: Promise<Response>) => (answer = value), waitUntil: (promise: Promise<unknown>) => pending.push(promise) })
     return answer
   }
-  return { scope, life, ask }
+  return { scope, life, ask, settled: () => Promise.allSettled(pending) }
 }
 
 beforeEach(() => {
@@ -145,10 +149,33 @@ describe("cópia para usar sem internet", () => {
   it("usa a rede quando o navegador não abre os arquivos guardados", async () => {
     serve({ "/": page(CHUNK), [CHUNK]: "codigo" })
     const worker = start("1", [CHUNK])
+    vi.spyOn(stores, "match").mockRejectedValue(new Error("disco"))
     vi.spyOn(stores, "open").mockRejectedValue(new Error("disco"))
     vi.spyOn(stores, "delete").mockRejectedValue(new Error("disco"))
     expect(await (await worker.ask(CHUNK))?.text()).toBe("codigo")
     expect(await (await worker.ask("/", { mode: "navigate" }))?.text()).toBe(page(CHUNK))
+  })
+
+  it("refaz a cópia que o navegador perdeu na próxima visita com internet", async () => {
+    serve({ "/": page(CHUNK), [CHUNK]: "codigo" })
+    const worker = start("1", [CHUNK])
+    await worker.life("install")
+    await stores.delete("qrcode-1")
+    await worker.ask("/", { mode: "navigate" })
+    await worker.settled()
+    network.mockRejectedValue(new TypeError("sem rede"))
+    expect(await (await worker.ask("/", { mode: "navigate" }))?.text()).toBe(page(CHUNK))
+  })
+
+  it("no computador de quem desenvolve, espera o servidor que demora", async () => {
+    serve({ "/": page(CHUNK), [CHUNK]: "codigo" })
+    const worker = start("1", [CHUNK], "localhost")
+    await worker.life("install")
+    vi.useFakeTimers()
+    network.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(new Response("outro projeto")), 9000)))
+    const answer = worker.ask("/", { mode: "navigate" })
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(await (await answer)?.text()).toBe("outro projeto")
   })
 
   it("na versão nova, baixa só o que mudou e mantém a anterior para as abas abertas", async () => {
@@ -213,7 +240,7 @@ describe("compartilhar com o aplicativo", () => {
     await share({ texto: "segredo" })
     serve({ "/": page(CHUNK) })
     await start("1", [CHUNK]).ask("/", { mode: "navigate" })
-    expect(await stores.keys()).toEqual([])
+    expect(await stores.keys()).not.toContain("/recebido")
   })
 
   it("volta para a página inicial se não veio nada", async () => {

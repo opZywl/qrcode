@@ -1,7 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server"
-
-function goHome(request: NextRequest) {
-  return NextResponse.redirect(new URL("/", request.url), 303)
+function goHome() {
+  return new Response(null, { status: 303, headers: { Location: "/" } })
 }
 
 export { goHome as GET, goHome as POST }

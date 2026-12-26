@@ -4,7 +4,7 @@ import { Bug, Download, ExternalLink, FolderGit2, UserRound } from "lucide-react
 import { useLanguage } from "@/components/language-provider"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { runsAsApp, useInstallPrompt } from "@/hooks/use-install-prompt"
+import { install, runsAsApp, useInstallState } from "@/hooks/use-install-prompt"
 import type { TranslationValue } from "@/lib/i18n"
 import { LINKS } from "@/lib/site"
 
@@ -54,7 +54,7 @@ const PRIVACY: readonly TranslationValue[] = [
 
 export function DialogAbout({ aberto, onAbertoChange }: DialogAboutProps) {
   const { t } = useLanguage()
-  const instalar = useInstallPrompt()
+  const instalacao = useInstallState()
 
   return (
     <Dialog open={aberto} onOpenChange={onAbertoChange}>
@@ -98,12 +98,12 @@ export function DialogAbout({ aberto, onAbertoChange }: DialogAboutProps) {
                 es: "Después del primer código, se abre y funciona sin internet. Instalado en Android, también lee las imágenes que envíes con el botón Compartir.",
               })}
             </p>
-            {instalar ? (
-              <Button type="button" className="h-11 w-full sm:h-10" onClick={() => void instalar()}>
+            {instalacao === "available" ? (
+              <Button type="button" className="h-11 w-full sm:h-10" onClick={() => void install()}>
                 <Download />
                 {t({ pt: "Instalar", en: "Install", es: "Instalar" })}
               </Button>
-            ) : runsAsApp() ? null : (
+            ) : instalacao === "asked" || runsAsApp() ? null : (
               <p className="text-sm leading-relaxed text-muted-foreground">
                 {t({
                   pt: "Para instalar, use o menu do navegador. No iPhone: Compartilhar e Adicionar à Tela de Início.",
