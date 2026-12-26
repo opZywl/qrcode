@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { createQrReader, type ReaderAnswer, type ReaderRequest } from "./reader"
+import { createQrReader, ReaderUnavailableError, type ReaderAnswer, type ReaderRequest } from "./reader"
 import type { ScanRead } from "./scan-text"
 import { WHITE, blank } from "./test-pixels"
 
@@ -91,8 +91,10 @@ describe("leitor em outro processo", () => {
   it("rejeita o que estava esperando se o processo quebra e abre outro depois", async () => {
     const { reader, workers } = setup()
     const read = reader.read(task())
-    workers[0].dispatchEvent(new Event("error"))
-    await expect(read).rejects.toThrow("worker")
+    const event = new Event("error", { cancelable: true })
+    workers[0].dispatchEvent(event)
+    await expect(read).rejects.toBeInstanceOf(ReaderUnavailableError)
+    expect(event.defaultPrevented).toBe(true)
     expect(workers[0].terminated).toBe(true)
     const again = reader.read(task())
     expect(workers).toHaveLength(2)
@@ -104,7 +106,7 @@ describe("leitor em outro processo", () => {
     const reader = createQrReader(() => {
       throw new Error("bloqueado")
     })
-    await expect(reader.read(task())).rejects.toThrow("bloqueado")
+    await expect(reader.read(task())).rejects.toBeInstanceOf(ReaderUnavailableError)
   })
 
   it("desiste no limite de tempo e encerra o processo", async () => {

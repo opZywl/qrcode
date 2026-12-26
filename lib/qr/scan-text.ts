@@ -12,14 +12,25 @@ export interface ScanChunk {
 
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/
 
-export function decodeBytes(bytes: ArrayLike<number>): { text: string; legible: boolean } {
-  const data = Uint8Array.from(bytes)
+export function isLegible(text: string): boolean {
+  return !CONTROL_RE.test(text)
+}
+
+export function decodeUtf8(bytes: ArrayLike<number>): string | null {
   try {
-    return { text: new TextDecoder("utf-8", { fatal: true }).decode(data), legible: true }
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes))
   } catch {
-    const text = new TextDecoder("windows-1252").decode(data)
-    return { text, legible: !CONTROL_RE.test(text) }
+    return null
   }
+}
+
+export function decodeBytes(bytes: ArrayLike<number>): { text: string; legible: boolean } {
+  const utf8 = decodeUtf8(bytes)
+  if (utf8 !== null) {
+    return { text: utf8, legible: true }
+  }
+  const text = new TextDecoder("windows-1252").decode(Uint8Array.from(bytes))
+  return { text, legible: isLegible(text) }
 }
 
 export function decodeChunks(chunks: readonly ScanChunk[], binaryData: readonly number[]): ScanRead | null {

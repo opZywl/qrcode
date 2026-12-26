@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
-import type { QrReader } from "@/lib/qr/reader"
+import { ReaderUnavailableError, type QrReader } from "@/lib/qr/reader"
 import { createRegionCanvas, regionImage } from "@/lib/qr/render-region"
 import { planCameraRegion } from "@/lib/qr/scan"
 import {
@@ -159,7 +159,7 @@ export function useCamera({ aberto, reader, camera, onCameraChange, startNow, pr
         reading = true
         nextScanAt = time + CAMERA_SCAN_INTERVAL_MS
         scan()
-          .catch(() => fail("error"))
+          .catch((error: unknown) => fail(error instanceof ReaderUnavailableError ? "reader" : "error"))
           .finally(() => {
             reading = false
           })

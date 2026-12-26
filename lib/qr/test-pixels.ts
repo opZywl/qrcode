@@ -24,14 +24,25 @@ export function stamp(
   dark: Color = BLACK,
   light: Color = WHITE,
 ): PixelImage {
-  const { data: rows, size } = encode(value, { ecc: "M", border: 4 })
-  for (let y = 0; y < size * module; y++) {
-    for (let x = 0; x < size * module; x++) {
+  return stampRows(image, encode(value, { ecc: "M", border: 4 }).data, module, left, top, dark, light)
+}
+
+function stampRows(image: PixelImage, rows: readonly boolean[][], module: number, left: number, top: number, dark: Color, light: Color): PixelImage {
+  const side = rows.length * module
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
       const color = rows[Math.floor(y / module)][Math.floor(x / module)] ? dark : light
       image.data.set(color, ((top + y) * image.width + left + x) * 4)
     }
   }
   return image
+}
+
+export function gridPixels(grid: string, module = 6): PixelImage {
+  const rows = grid.trim().split(/\s+/)
+  const side = rows.length + 8
+  const modules = Array.from({ length: side }, (_, y) => Array.from({ length: side }, (_, x) => rows[y - 4]?.[x - 4] === "1"))
+  return stampRows(blank(side * module, side * module, WHITE), modules, module, 0, 0, BLACK, WHITE)
 }
 
 export function qrPixels(value: string | number[], dark: Color = BLACK, light: Color = WHITE, module = 6): PixelImage {

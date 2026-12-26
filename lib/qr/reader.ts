@@ -27,6 +27,10 @@ interface Waiting {
 
 export const PHOTO_LIMIT_MS = 12_000
 
+export class ReaderUnavailableError extends Error {
+  override name = "ReaderUnavailableError"
+}
+
 function openWorker(): Worker {
   return new Worker(new URL("../../workers/qr-reader.ts", import.meta.url), { type: "module", name: "qr-reader" })
 }
@@ -73,7 +77,10 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
         entry?.resolve(data.read)
       }
     })
-    created.addEventListener("error", () => stop((entry) => entry.reject(new Error("worker"))))
+    created.addEventListener("error", (event) => {
+      event.preventDefault()
+      stop((entry) => entry.reject(new ReaderUnavailableError()))
+    })
     return created
   }
 
@@ -84,8 +91,8 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
         try {
           worker ??= start()
           worker.postMessage({ ...task, id } satisfies ReaderRequest, transferOf(task))
-        } catch (error) {
-          reject(error)
+        } catch (cause) {
+          reject(new ReaderUnavailableError("worker", { cause }))
           return
         }
         waiting.set(id, { resolve, reject, timer: limitMs === undefined ? undefined : setTimeout(giveUp, limitMs) })

@@ -1,4 +1,4 @@
-export type CameraFailure = "denied" | "notFound" | "busy" | "unsupported" | "error"
+export type CameraFailure = "denied" | "notFound" | "busy" | "unsupported" | "error" | "reader"
 
 export type CameraFacing = "user" | "environment"
 

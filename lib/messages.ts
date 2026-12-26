@@ -129,6 +129,7 @@ export const MESSAGES = {
     en: "Check your connection and reload the page.",
     es: "Revisa la conexión y recarga la página.",
   },
+  readerFailedTitle: { pt: "O leitor não carregou", en: "The reader did not load", es: "El lector no se cargó" },
   panelCrashed: {
     pt: "Esta parte da página parou. Feche e abra de novo.",
     en: "This part of the page stopped. Close it and open it again.",

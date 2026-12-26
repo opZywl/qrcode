@@ -1,22 +1,21 @@
+import { createEngine } from "@/lib/qr/engine"
 import type { ReaderAnswer, ReaderImage, ReaderRequest } from "@/lib/qr/reader"
 import { createRegionCanvas, regionPixels } from "@/lib/qr/render-region"
 import { planPhotoRegions, readPixels, scanImage, wholeRegion, type PixelImage, type ScanRegion } from "@/lib/qr/scan"
 import type { ScanRead } from "@/lib/qr/scan-text"
 
-type Zxing = typeof import("@/lib/qr/zxing")
+const FIRST_WAIT_MS = 1000
+const LAST_WAIT_MS = 3000
 
-let loading: Promise<Zxing | null> | null = null
+const zxing = createEngine(async () => {
+  const engine = await import("@/lib/qr/zxing")
+  await engine.loadZxing({ url: new URL("zxing-wasm/reader/zxing_reader.wasm", import.meta.url).href })
+  return engine
+})
+
+type Zxing = NonNullable<ReturnType<typeof zxing.peek>>
+
 let queue: Promise<void> = Promise.resolve()
-
-function zxing(): Promise<Zxing | null> {
-  loading ??= import("@/lib/qr/zxing")
-    .then(async (module) => {
-      await module.loadZxing({ url: new URL("zxing-wasm/reader/zxing_reader.wasm", import.meta.url).href })
-      return module
-    })
-    .catch(() => null)
-  return loading
-}
 
 function readerFor(image: ImageBitmap) {
   const canvas = createRegionCanvas()
@@ -25,27 +24,41 @@ function readerFor(image: ImageBitmap) {
 
 async function readFrame(image: ReaderImage): Promise<ScanRead | null> {
   const pixels = "data" in image ? image : readerFor(image)(wholeRegion(image.width, image.height, 1))
-  const engine = await zxing()
+  void zxing.load()
+  const engine = zxing.peek()
   return engine ? engine.readWithZxing(pixels) : readPixels(pixels)
 }
 
-async function readPhoto(image: ReaderImage): Promise<ScanRead | null> {
+async function readWithEngine(engine: Zxing, image: ReaderImage): Promise<ScanRead | null> {
   if ("data" in image) {
-    return (await (await zxing())?.readWithZxing(image, true)) ?? readPixels(image)
+    return engine.readWithZxing(image, true)
   }
-  const { width, height } = image
   const render = readerFor(image)
-  const engine = await zxing()
-  if (engine) {
-    for (const region of planPhotoRegions(width, height)) {
-      const read = await engine.readWithZxing(render(region), true)
-      if (read) {
-        return read
-      }
+  for (const region of planPhotoRegions(image.width, image.height)) {
+    const read = await engine.readWithZxing(render(region), true)
+    if (read) {
+      return read
     }
   }
-  const result = await scanImage({ width, height, render })
+  return null
+}
+
+async function readWithoutEngine(image: ReaderImage): Promise<ScanRead | null> {
+  if ("data" in image) {
+    return readPixels(image)
+  }
+  const result = await scanImage({ width: image.width, height: image.height, render: readerFor(image) })
   return result.status === "found" ? result.read : null
+}
+
+async function readPhoto(image: ReaderImage): Promise<ScanRead | null> {
+  const engine = await zxing.within(FIRST_WAIT_MS)
+  const read = (engine && (await readWithEngine(engine, image))) ?? (await readWithoutEngine(image))
+  if (read || engine) {
+    return read
+  }
+  const late = await zxing.within(LAST_WAIT_MS)
+  return late && readWithEngine(late, image)
 }
 
 async function withImage(image: ReaderImage, read: (image: ReaderImage) => Promise<ScanRead | null>): Promise<ScanRead | null> {
@@ -61,7 +74,7 @@ async function withImage(image: ReaderImage, read: (image: ReaderImage) => Promi
 async function answer(request: ReaderRequest): Promise<ScanRead | null> {
   switch (request.kind) {
     case "warm":
-      await zxing()
+      void zxing.load()
       return null
     case "pixels":
       return readPixels(request.image)

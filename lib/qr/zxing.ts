@@ -1,12 +1,11 @@
 import { prepareZXingModule, readBarcodes, type ReaderOptions } from "zxing-wasm/reader"
 import { flattenOn, hasTransparency, type PixelImage } from "./scan"
-import { decodeBytes, type ScanRead } from "./scan-text"
+import { decodeUtf8, isLegible, type ScanRead } from "./scan-text"
 
 const OPTIONS: ReaderOptions = {
   formats: ["QRCode"],
   maxNumberOfSymbols: 1,
   textMode: "Plain",
-  characterSet: "UTF8",
   tryHarder: true,
   tryRotate: true,
   tryInvert: true,
@@ -21,13 +20,21 @@ export async function loadZxing(source: { url: string } | { binary: ArrayBuffer 
 }
 
 async function readOpaque({ width, height }: PixelImage, data: Uint8ClampedArray, tryDenoise: boolean): Promise<ScanRead | null> {
-  const [found] = await readBarcodes({ data, width, height } as ImageData, { ...OPTIONS, tryDenoise })
-  if (!found || found.bytes.length === 0) {
+  const find = async (characterSet: ReaderOptions["characterSet"]) => {
+    const [found] = await readBarcodes({ data, width, height } as ImageData, { ...OPTIONS, characterSet, tryDenoise })
+    return found
+  }
+  const found = await find("UTF8")
+  const bytes = found?.bytes.length
+  if (!bytes) {
     return null
   }
-  return found.text.includes("\ufffd")
-    ? { ...decodeBytes(found.bytes), bytes: found.bytes.length }
-    : { text: found.text, legible: true, bytes: found.bytes.length }
+  const utf8 = found.text.includes("\ufffd") ? decodeUtf8(found.bytes) : found.text
+  if (utf8 !== null) {
+    return { text: utf8, legible: true, bytes }
+  }
+  const { text } = (await find("Cp1252")) ?? found
+  return { text, legible: isLegible(text), bytes }
 }
 
 export async function readWithZxing(pixels: PixelImage, tryDenoise = false): Promise<ScanRead | null> {

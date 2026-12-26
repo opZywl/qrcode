@@ -100,6 +100,9 @@ function ScannerBody({
 
   const changeTab = (value: string) => {
     setReadAnother(false)
+    if (image.state.status === "reading") {
+      image.reset()
+    }
     onAbaChange(value as ScannerTab)
   }
 

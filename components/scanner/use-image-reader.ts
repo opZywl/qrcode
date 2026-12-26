@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { PHOTO_LIMIT_MS, type QrReader, type ReaderImage } from "@/lib/qr/reader"
+import { PHOTO_LIMIT_MS, ReaderUnavailableError, type QrReader, type ReaderImage } from "@/lib/qr/reader"
 import { createRegionCanvas, HAS_OFFSCREEN_CANVAS, PHOTO_SIDE_LIMIT, regionImage } from "@/lib/qr/render-region"
 import { checkScanFile, createReadQueue, wholeRegion, type ScanFileError } from "@/lib/qr/scan"
 import type { ScanRead } from "@/lib/qr/scan-text"
@@ -11,7 +11,7 @@ export type ImageState =
   | { status: "reading"; url: string }
   | { status: "found"; url: string; read: ScanRead }
   | { status: "notFound"; url: string }
-  | { status: "failed"; reason: ScanFileError | "open" }
+  | { status: "failed"; reason: ScanFileError | "open" | "reader" }
 
 const FALLBACK_SIDE = 1000
 
@@ -83,10 +83,10 @@ export function useImageReader(aberto: boolean, reader: QrReader, onRead: (read:
         } else {
           setState({ status: "notFound", url })
         }
-      } catch {
+      } catch (error) {
         if (!isCancelled()) {
           releaseUrl()
-          setState({ status: "failed", reason: "open" })
+          setState({ status: "failed", reason: error instanceof ReaderUnavailableError ? "reader" : "open" })
         }
       }
     },

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
 import { toast } from "@/hooks/use-toast"
 import type { TranslationValue } from "@/lib/i18n"
+import { MESSAGES } from "@/lib/messages"
 import { cn } from "@/lib/utils"
 import type { ImageState } from "./use-image-reader"
 
@@ -30,6 +31,7 @@ const FAILURES: Record<Extract<ImageState, { status: "failed" }>["reason"], { ti
     title: { pt: "Não foi possível abrir a imagem.", en: "Could not open the image.", es: "No se pudo abrir la imagen." },
     text: { pt: "Tente outro arquivo.", en: "Try another file.", es: "Prueba con otro archivo." },
   },
+  reader: { title: MESSAGES.readerFailedTitle, text: MESSAGES.panelFailed },
 }
 
 const CHECKS: TranslationValue[] = [

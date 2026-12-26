@@ -100,12 +100,13 @@ export class Gerador {
   }
 }
 
-export const test = base.extend<{ gerador: Gerador }>({
-  gerador: async ({ page }, run, { retry }) => {
+export const test = base.extend<{ gerador: Gerador; erroEsperado: RegExp | null }>({
+  erroEsperado: [null, { option: true }],
+  gerador: async ({ page, erroEsperado }, run, { retry }) => {
     const problemas: string[] = []
     const doRastro = (texto: string) => retry > 0 && texto.startsWith("Connecting to 'blob:")
     page.on("console", (message) => {
-      if (message.type() === "error" && !doRastro(message.text())) {
+      if (message.type() === "error" && !doRastro(message.text()) && !erroEsperado?.test(message.text())) {
         problemas.push(message.text())
       }
     })

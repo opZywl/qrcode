@@ -64,13 +64,17 @@ test("lê um SVG, que o navegador só abre na tela", async ({ gerador }) => {
   await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK)
 })
 
-test("a tela continua viva enquanto procura em uma foto sem QR Code", async ({ gerador, page }) => {
-  const janela = await gerador.janela("Escanear")
-  await gerador.aba("Imagem")
+async function semCodigo(): Promise<Buffer> {
   const { data, info } = await sharp({ create: { width: 2000, height: 1500, channels: 3, background: "#808080", noise: { type: "gaussian", mean: 128, sigma: 60 } } })
     .raw()
     .toBuffer({ resolveWithObject: true })
-  const ruido = await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }).jpeg({ quality: 80 }).toBuffer()
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }).jpeg({ quality: 80 }).toBuffer()
+}
+
+test("a tela continua viva enquanto procura em uma foto sem QR Code", async ({ gerador, page }) => {
+  const janela = await gerador.janela("Escanear")
+  await gerador.aba("Imagem")
+  const ruido = await semCodigo()
   await page.evaluate(() => {
     const medida = { pior: 0 }
     Object.assign(window, { medida })
@@ -132,4 +136,60 @@ test("lê pela câmera, não repete o mesmo código e guarda a leitura", async (
   await janela.getByRole("button", { name: "Ler outro" }).click()
   await expect(janela.getByText("Últimas leituras")).toBeVisible()
   await expect(janela.getByText(/já foi lido|mesmo código/i).first()).toBeVisible()
+})
+
+test.describe("com a internet lenta", () => {
+  test("ir para a câmera no meio de uma foto difícil não deixa a câmera esperando", async ({ gerador, page, context }) => {
+    await context.clearPermissions()
+    await page.route("**/*.wasm", () => undefined)
+    const janela = await gerador.janela("Escanear")
+    await gerador.aba("Imagem")
+    await janela.locator('input[type="file"]').setInputFiles({ name: "ruido.jpg", mimeType: "image/jpeg", buffer: await semCodigo() })
+    await expect(janela.getByText("Procurando o QR Code...")).toBeVisible()
+    await gerador.aba("Câmera")
+    await gerador.botao("Usar a câmera").click()
+    await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", CAMERA_TEXT, { timeout: 3_000 })
+  })
+
+  test("a foto é lida sem esperar o leitor completo", async ({ gerador, page }) => {
+    await page.route("**/*.wasm", () => undefined)
+    const janela = await gerador.janela("Escanear")
+    await gerador.aba("Imagem")
+    await janela.locator('input[type="file"]').setInputFiles({ name: "foto.jpg", mimeType: "image/jpeg", buffer: await foto(LINK) })
+    await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK)
+  })
+
+  test("a câmera lê sem esperar o leitor completo", async ({ gerador, page }) => {
+    await page.route("**/*.wasm", () => undefined)
+    const janela = await gerador.janela("Escanear")
+    await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", CAMERA_TEXT)
+  })
+
+  test("escolher a foto não recomeça o download, e a foto difícil usa o leitor completo", async ({ gerador, page }) => {
+    let pedidos = 0
+    await page.route("**/*.wasm", async (route) => {
+      pedidos++
+      await new Promise((resolve) => setTimeout(resolve, 3_000))
+      await route.continue().catch(() => undefined)
+    })
+    const janela = await gerador.janela("Escanear")
+    await gerador.aba("Imagem")
+    await janela.locator('input[type="file"]').setInputFiles({ name: "foto.jpg", mimeType: "image/jpeg", buffer: await granulada(LINK) })
+    await expect(janela.getByRole("link", { name: "Abrir" })).toHaveAttribute("href", LINK, { timeout: 14_000 })
+    expect(pedidos).toBe(1)
+  })
+})
+
+test.describe("com a internet caída", () => {
+  test.use({ erroEsperado: /Failed to load resource/ })
+
+  test("o aviso fala da internet, e não da foto nem da câmera", async ({ gerador, page }) => {
+    await page.route(/turbopack-worker/, (route) => route.abort())
+    const janela = await gerador.janela("Escanear")
+    await expect(janela.getByText("O leitor não carregou")).toBeVisible()
+    await gerador.aba("Imagem")
+    await janela.locator('input[type="file"]').setInputFiles({ name: "foto.jpg", mimeType: "image/jpeg", buffer: await foto(LINK) })
+    await expect(janela.getByText("O leitor não carregou")).toBeVisible()
+    await expect(janela.getByText("Confira a internet")).toBeVisible()
+  })
 })

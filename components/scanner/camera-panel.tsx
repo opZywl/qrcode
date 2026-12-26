@@ -5,6 +5,7 @@ import { useLanguage } from "@/components/language-provider"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/hooks/use-toast"
 import type { TranslationValue } from "@/lib/i18n"
+import { MESSAGES } from "@/lib/messages"
 import type { QrReader } from "@/lib/qr/reader"
 import type { CameraChoice, CameraFailure } from "@/lib/qr/scan-camera"
 import type { ScanRead } from "@/lib/qr/scan-text"
@@ -43,7 +44,10 @@ const FAILURES: Record<CameraFailure, TranslationValue> = {
     es: "Este navegador no permite acceder a la cámara aquí (se requiere HTTPS).",
   },
   error: { pt: "Não foi possível acessar a câmera.", en: "Could not access the camera.", es: "No se pudo acceder a la cámara." },
+  reader: MESSAGES.panelFailed,
 }
+
+const UNAVAILABLE: TranslationValue = { pt: "Câmera indisponível", en: "Camera unavailable", es: "Cámara no disponible" }
 
 const HANDLES = ["-top-1 -left-1", "-top-1 -right-1", "-bottom-1 -left-1", "-right-1 -bottom-1"]
 
@@ -159,7 +163,7 @@ export function CameraPanel({
           <div className="flex max-w-xs flex-col items-center gap-3 text-center" role="alert">
             <CameraOff className="size-6 text-erro" aria-hidden />
             <div className="space-y-1">
-              <p className="text-sm font-medium">{t({ pt: "Câmera indisponível", en: "Camera unavailable", es: "Cámara no disponible" })}</p>
+              <p className="text-sm font-medium">{t(status === "reader" ? MESSAGES.readerFailedTitle : UNAVAILABLE)}</p>
               <p className="text-sm text-muted-foreground">{t(FAILURES[status])}</p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
