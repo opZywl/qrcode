@@ -36,7 +36,7 @@ export function isAcceptedImageType(type: string): boolean {
   return ACCEPTED_TYPES.includes(type)
 }
 
-const NEWER_FORMAT_RE = /^data:image\/(?:webp|avif)[;,]/i
+const PORTABLE_RE = /^data:image\/(?:png|jpe?g|svg\+xml)[;,]/i
 const TRANSPARENT_SIDE = 800
 
 function draw(image: HTMLImageElement, width: number, height: number): HTMLCanvasElement {
@@ -64,7 +64,7 @@ function hasTransparency(canvas: HTMLCanvasElement): boolean {
 }
 
 export async function portableImage(href: string): Promise<string> {
-  if (!NEWER_FORMAT_RE.test(href)) {
+  if (PORTABLE_RE.test(href)) {
     return href
   }
   const image = await decodeImage(href)

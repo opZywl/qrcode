@@ -38,9 +38,11 @@ test("na aba Formato, o tamanho e os nomes aparecem inteiros nos três idiomas",
   for (const locale of ["pt-BR", "en-US", "es-ES"]) {
     const contexto = await browser.newContext({ baseURL, locale })
     const pagina = await contexto.newPage()
+    await pagina.setViewportSize({ width: 480, height: 900 })
     await pagina.goto("/")
     await pagina.locator("html[data-pronto]").waitFor()
-    for (const width of [1024, 1280, 1366, 1440, 1920]) {
+    await pagina.locator('[aria-controls="visual-opcoes"]').click()
+    for (const width of [480, 600, 767, 1024, 1280, 1366, 1440, 1920]) {
       await pagina.setViewportSize({ width, height: 900 })
       await pagina.locator("#visual-opcoes [role=tab]").nth(2).click()
       const cortados = await pagina.locator("#visual-opcoes [role=tabpanel]:not([hidden])").evaluate((painel) => {

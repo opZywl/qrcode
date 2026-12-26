@@ -79,7 +79,7 @@ export function ShapeTab({ aparencia, nivelUsado, onChange }: ShapeTabProps) {
         </section>
       </div>
 
-      <div className="grid gap-4 min-[480px]:grid-cols-[minmax(0,1fr)_4rem_10.75rem] min-[480px]:gap-3">
+      <div className="grid gap-4 min-[480px]:grid-cols-[minmax(0,1fr)_4rem_12.25rem] min-[480px]:gap-3 md:grid-cols-[minmax(0,1fr)_4rem_10.75rem]">
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-3 min-[480px]:h-5 min-[480px]:gap-2">
             <Label htmlFor="visual-tamanho" className="text-[13px] leading-5">
@@ -92,7 +92,7 @@ export function ShapeTab({ aparencia, nivelUsado, onChange }: ShapeTabProps) {
                 min={SIZE_RANGE.min}
                 max={SIZE_RANGE.max}
                 onValueChange={(tamanho) => onChange({ tamanho })}
-                className="h-10 w-18 [appearance:textfield] px-2 text-right font-mono min-[480px]:h-7 min-[480px]:w-12 min-[480px]:px-1.5 sm:h-7 md:text-xs [&::-webkit-inner-spin-button]:appearance-none"
+                className="h-10 w-18 [appearance:textfield] px-2 text-right font-mono min-[480px]:h-7 min-[480px]:w-14 min-[480px]:px-1.5 sm:h-7 md:w-12 md:text-xs [&::-webkit-inner-spin-button]:appearance-none"
               />
               <span className="text-xs text-muted-foreground">px</span>
             </span>
