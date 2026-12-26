@@ -1,3 +1,5 @@
+import type { AppLanguage } from "@/lib/i18n"
+
 export type PhoneProblem = "empty" | "letters" | "invalid" | "areaCode"
 
 export type PhoneReading = { ok: true; value: string; formatted: string } | { ok: false; problem: PhoneProblem }
@@ -13,6 +15,11 @@ const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g
 const DASHES_RE = /[\u2010-\u2015\u2212]/g
 const PLUS_AT_START_RE = /^[\s(]*\+/
 const ALLOWED_RE = /^[\d\s()+.*#-]+$/
+const NORTH_AMERICAN_RE = /^1[2-9]\d{9}$/
+const SPANISH_RE = /^34[5-9]\d{8}$/
+const CARRIER_RE = /^0\d{2}(\d{10,11})$/
+const SHORT_RE = /^\d{3,9}$/
+const SERVICE_RE = /^0[3589]00\d{6,7}$/
 
 export function normalizePhone(raw: string): string {
   const digits = raw.replace(/\D/g, "")
@@ -31,7 +38,7 @@ export function isBrazilianMobile(national: string): boolean {
 }
 
 function isBrazilianNumber(national: string): boolean {
-  return isBrazilianMobile(national) || (/^\d{2}[2-9]\d{7}$/.test(national) && hasValidAreaCode(national))
+  return isBrazilianMobile(national) || (/^\d{2}[2-5]\d{7}$/.test(national) && hasValidAreaCode(national))
 }
 
 function isTollFree(national: string): boolean {
@@ -63,7 +70,8 @@ function failure(problem: PhoneProblem): PhoneReading {
 }
 
 function readInternational(digits: string): PhoneReading {
-  if (digits.startsWith("0") || digits.length < 8 || digits.length > 15) {
+  const incomplete = (digits.startsWith("1") && !NORTH_AMERICAN_RE.test(digits)) || (digits.startsWith("34") && !SPANISH_RE.test(digits))
+  if (incomplete || digits.startsWith("0") || digits.length < 8 || digits.length > 15) {
     return failure("invalid")
   }
   if (!digits.startsWith("55")) {
@@ -76,15 +84,25 @@ function readInternational(digits: string): PhoneReading {
   return failure(national.length === 8 || national.length === 9 ? "areaCode" : "invalid")
 }
 
-function completeBrazilian(digits: string): string | null {
-  const national = digits.replace(/^0/, "")
-  if (isBrazilianNumber(national)) {
-    return `+55${national}`
+function completeNumber(digits: string, language: AppLanguage): string | null {
+  const afterCountry = /^55(\d{10,11})$/.exec(digits)?.[1] ?? ""
+  if (language !== "pt") {
+    const isNorthAmerican = NORTH_AMERICAN_RE.test(digits) && !isBrazilianNumber(digits)
+    return isNorthAmerican || isBrazilianNumber(afterCountry) ? `+${digits}` : null
   }
-  if (/^55\d{10,11}$/.test(digits) && isBrazilianNumber(digits.slice(2))) {
-    return `+${digits}`
+  const national = [digits.replace(/^0/, ""), CARRIER_RE.exec(digits)?.[1] ?? "", afterCountry].find(isBrazilianNumber)
+  return national ? `+55${national}` : null
+}
+
+function readComplete(number: string, language: AppLanguage): PhoneReading | null {
+  if (number.startsWith("+")) {
+    return readInternational(number.slice(1))
   }
-  return null
+  if (number.startsWith("00")) {
+    return number.length >= 12 ? readInternational(number.slice(2)) : failure("invalid")
+  }
+  const complete = completeNumber(number, language)
+  return complete ? success(complete) : null
 }
 
 function clean(raw: string): { text: string } | { problem: PhoneProblem } {
@@ -102,7 +120,7 @@ function clean(raw: string): { text: string } | { problem: PhoneProblem } {
   return { text }
 }
 
-export function readPhone(raw: string): PhoneReading {
+export function readPhone(raw: string, language: AppLanguage = "pt"): PhoneReading {
   const cleaned = clean(raw)
   if ("problem" in cleaned) {
     return failure(cleaned.problem)
@@ -115,21 +133,11 @@ export function readPhone(raw: string): PhoneReading {
   }
 
   const number = normalizePhone(text)
-  if (number.startsWith("+")) {
-    return readInternational(number.slice(1))
-  }
-  if (number.startsWith("00")) {
-    return number.length >= 12 ? readInternational(number.slice(2)) : failure("invalid")
-  }
-
-  const brazilian = completeBrazilian(number)
-  if (brazilian) {
-    return success(brazilian)
-  }
-  return number.length >= 3 && number.length <= 15 ? success(number) : failure("invalid")
+  const dialsAsTyped = SHORT_RE.test(number) || SERVICE_RE.test(number)
+  return readComplete(number, language) ?? (dialsAsTyped ? success(number) : failure("invalid"))
 }
 
-export function readWhatsApp(raw: string): PhoneReading {
+export function readWhatsApp(raw: string, language: AppLanguage = "pt"): PhoneReading {
   const cleaned = clean(raw)
   if ("problem" in cleaned) {
     return failure(cleaned.problem)
@@ -140,25 +148,13 @@ export function readWhatsApp(raw: string): PhoneReading {
   }
 
   const number = normalizePhone(text)
-  if (number.startsWith("+")) {
-    return readInternational(number.slice(1))
+  const complete = readComplete(number, language)
+  if (complete || language !== "pt") {
+    return complete ?? failure("invalid")
   }
-  if (number.startsWith("00")) {
-    return number.length >= 12 ? readInternational(number.slice(2)) : failure("invalid")
+  const national = number.replace(/^0/, "")
+  if (isTollFree(national)) {
+    return success(`+55${national}`)
   }
-  if (isTollFree(number.replace(/^0/, ""))) {
-    return success(`+55${number.replace(/^0/, "")}`)
-  }
-
-  const brazilian = completeBrazilian(number)
-  if (brazilian) {
-    return success(brazilian)
-  }
-  if (number.length === 8 || number.length === 9) {
-    return failure("areaCode")
-  }
-  if (number.length < 10 || number.startsWith("0") || (number.startsWith("1") && !/^1[2-9]\d{9}$/.test(number))) {
-    return failure("invalid")
-  }
-  return readInternational(number)
+  return failure(number.length === 8 || number.length === 9 ? "areaCode" : "invalid")
 }

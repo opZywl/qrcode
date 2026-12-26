@@ -43,6 +43,8 @@ const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0
 const EMAIL_MAX = 77
 const CPF_MASK_RE = /^\d{3}\.\d{3}\.\d{3}-\d{2}$/
 const PHONE_MASK_RE = /[()]|^\d{2}[\s.-]+\d{5}[\s.-]?\d{4}$/
+const AMOUNT_RES = [/^(\d+)(?:[.,](\d{1,2}))?$/, /^(\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/, /^(\d{1,3}(?:,\d{3})+)\.(\d{1,2})$/]
+const AMOUNT_LIMIT = 1e10
 const SHORTEST_KEY = 11
 const ACCOUNT_MAX = 99
 
@@ -200,11 +202,6 @@ export function readPixKey(raw: string, choice: PixTipoChave = "auto"): PixKeyRe
   return key ? { ok: true, key } : { ok: false, error: "pixKeyInvalid" }
 }
 
-export function detectPixKey(raw: string, choice: PixTipoChave = "auto"): PixKey | null {
-  const reading = readPixKey(raw, choice)
-  return reading.ok ? reading.key : null
-}
-
 export function formatPixKey(key: PixKey): string {
   switch (key.type) {
     case "cpf":
@@ -225,29 +222,13 @@ export function pixDescriptionLimit(key: PixKey | null): number {
 }
 
 export function parsePixAmount(raw: string): string | null {
-  const value = raw.trim().replace(/\s/g, "").replace(/^R\$/i, "")
-  if (!value) {
+  const value = raw.replace(/\s/g, "").replace(/^R\$/i, "")
+  const match = AMOUNT_RES.map((pattern) => pattern.exec(value)).find((found) => found !== null)
+  if (!match) {
     return null
   }
-
-  let normalized = value
-  if (normalized.includes(",") && normalized.includes(".")) {
-    normalized = normalized.replace(/\./g, "").replace(",", ".")
-  } else if (normalized.includes(",")) {
-    normalized = normalized.replace(",", ".")
-  }
-
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
-    return null
-  }
-
-  const amount = Number(normalized)
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return null
-  }
-
-  const formatted = amount.toFixed(2)
-  return formatted.length <= 13 ? formatted : null
+  const amount = Number(`${match[1].replace(/\D/g, "")}.${match[2] ?? "0"}`)
+  return amount > 0 && amount < AMOUNT_LIMIT ? amount.toFixed(2) : null
 }
 
 export function buildPixPayload(input: PixInput): PixResult {

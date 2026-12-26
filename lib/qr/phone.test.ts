@@ -44,12 +44,50 @@ describe("readPhone", () => {
   it("aceita texto colado com marcas invisíveis e traço especial", () => {
     expect(value(readPhone("\u202a+55 11 98888\u20117777\u202c"))).toBe("+5511988887777")
   })
+
+  it("recusa número com dígito a menos ou a mais em vez de criar outro", () => {
+    for (const raw of ["11 98888-777", "11 8888-7777", "31 98888-77777", "10 98888-7777", "+55 11 98888-777", "+1 555 123 456", "+34 612 345 67"]) {
+      expect(value(readPhone(raw)), raw).toBe("invalid")
+      expect(value(readWhatsApp(raw)), raw).toBe("invalid")
+    }
+  })
+
+  it("tira o código da operadora e mantém os números de serviço", () => {
+    expect(value(readPhone("0 15 11 98888-7777"))).toBe("+5511988887777")
+    expect(value(readPhone("0 41 21 3333-4444"))).toBe("+552133334444")
+    expect(value(readPhone("0800 123 456"))).toBe("0800123456")
+    expect(value(readPhone("0300 123 4567"))).toBe("03001234567")
+    expect(value(readPhone("4004-1234"))).toBe("40041234")
+  })
+})
+
+describe("número sem + fora do português", () => {
+  it("nunca vira número do Brasil", () => {
+    for (const raw of ["(212) 555-1234", "11 4444-5555", "55 1234 5678", "51 987 654 321", "11 98888-7777", "020 7946 0958"]) {
+      for (const language of ["en", "es"] as const) {
+        expect(value(readPhone(raw, language)), raw).toBe("invalid")
+        expect(value(readWhatsApp(raw, language)), raw).toBe("invalid")
+      }
+    }
+    expect(value(readWhatsApp("612 345 678", "es"))).toBe("invalid")
+  })
+
+  it("aceita o que já traz o país, número curto e número local", () => {
+    expect(value(readPhone("1 (212) 555-1234", "en"))).toBe("+12125551234")
+    expect(value(readWhatsApp("1-555-123-4567", "en"))).toBe("+15551234567")
+    expect(value(readWhatsApp("55 11 98888-7777", "es"))).toBe("+5511988887777")
+    expect(value(readWhatsApp("+55 11 98888-7777", "en"))).toBe("+5511988887777")
+    expect(value(readPhone("911", "en"))).toBe("911")
+    expect(value(readPhone("612 345 678", "es"))).toBe("612345678")
+    expect(value(readPhone("0800 555 1234", "es"))).toBe("08005551234")
+  })
 })
 
 describe("readWhatsApp", () => {
-  it("aceita número internacional com ou sem +", () => {
+  it("aceita número de outro país só com +", () => {
     expect(value(readWhatsApp("+34 612 345 678"))).toBe("+34612345678")
-    expect(value(readWhatsApp("15551234567"))).toBe("+15551234567")
+    expect(value(readWhatsApp("+1 555 123 4567"))).toBe("+15551234567")
+    expect(value(readWhatsApp("12 88888-7777"))).toBe("invalid")
     expect(value(readWhatsApp("0800 123 4567"))).toBe("+558001234567")
   })
 

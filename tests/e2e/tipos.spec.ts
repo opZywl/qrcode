@@ -23,6 +23,50 @@ const CASOS: { tipo: string; campos: Record<string, string>; espera: RegExp }[] 
   { tipo: "cupom", campos: { cupomCodigo: "ZYWL20", cupomValor: "20%", cupomValidade: "2027-12-31" }, espera: /^CUPOM: ZYWL20\nTIPO: DESCONTO\nVALOR: 20%\nVÁLIDO ATÉ: 31\/12\/2027$/ },
 ]
 
+test("avisa o que vai mudar ou sobrar no código antes de gerar", async ({ gerador, page }) => {
+  await gerador.campo("inputUrl").fill("https://exemplo.com/meu arquivo.pdf")
+  await expect(gerador.aviso("Tem um espaço, então vai como texto.")).toBeVisible()
+
+  await gerador.tipo("wifi")
+  await gerador.campo("wifiSsid").fill("Casa ")
+  await gerador.campo("wifiSenha").fill(" senha1234")
+  await expect(page.getByText("Há um espaço no começo ou no fim.")).toHaveCount(2)
+  await gerador.campo("wifiSsid").fill("Casa")
+  await gerador.campo("wifiSenha").fill("senha1234")
+  await expect(page.getByText("Há um espaço no começo ou no fim.")).toHaveCount(0)
+
+  await gerador.tipo("pix")
+  await gerador.campo("pixChave").fill(PIX)
+  await gerador.campo("pixValor").fill("1.234,5")
+  await expect(gerador.aviso("R$ 1.234,50")).toBeVisible()
+  await gerador.campo("pixValor").fill("10.5,0")
+  await expect(gerador.aviso("Valor inválido.")).toBeVisible()
+  await gerador.campo("pixDescricao").fill("Ação 🎉")
+  await expect(gerador.aviso("Acao")).toBeVisible()
+
+  await gerador.tipo("whatsapp")
+  for (const numero of ["11 98888-777", "31 98888-77777"]) {
+    await gerador.campo("whatsappPara").fill(numero)
+    await expect(gerador.aviso("Com DDD, ex.:")).toBeVisible()
+    await page.locator('button[type="submit"]:visible').first().click()
+    await expect(gerador.campo("whatsappPara")).toHaveAttribute("aria-invalid", "true")
+  }
+})
+
+test("em inglês não completa o número com o código do Brasil", async ({ browser, baseURL }) => {
+  const contexto = await browser.newContext({ baseURL, locale: "en-US" })
+  const pagina = await contexto.newPage()
+  await pagina.goto("/")
+  await pagina.locator("html[data-pronto]").waitFor()
+  await pagina.locator('label:has(input[name="tipo"][value="phone"])').click()
+  const campo = pagina.locator("#campo-telefonePara")
+  await campo.fill("(212) 555-1234")
+  await expect(pagina.getByText("With + and the country code").first()).toBeVisible()
+  await campo.fill("1 (212) 555-1234")
+  await expect(pagina.getByText("+1 (212) 555-1234").first()).toBeVisible()
+  await contexto.close()
+})
+
 for (const { tipo, campos, espera } of CASOS) {
   test(`${tipo}: gera, baixa em PNG e SVG, e dois leitores leem de volta`, { tag: "@todos" }, async ({ gerador, page }) => {
     await gerador.tipo(tipo)

@@ -1,11 +1,12 @@
 const HTTP_SCHEME_RE = /^https?:\/\//i
 const REPEATED_SCHEME_RE = /^(?:https?:\/\/)+(?=https?:?\/\/)/i
-const MALFORMED_HTTP_RE = /^(https?)(?::\/?|\/\/)(?=[^/\s])/i
+const WRITTEN_SCHEME_RE = /^(https?)(?::[\\/]*|[\\/]{2,})(?=[^\\/\s])/i
+const HOST_RE = /^(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?|\[[0-9a-f:.]+\])$/i
 const IPV4_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(:\d{1,5})?([/?#]\S*)?$/
 const LOCALHOST_RE = /^localhost(:\d{1,5})?([/?#]\S*)?$/i
 const LABEL = "[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?"
 const DOMAIN_RE = new RegExp(`^((?:${LABEL}\\.)+)(\\p{L}[\\p{L}\\p{M}\\p{N}-]{1,62})(:\\d{1,5})?([/?#]\\S*)?$`, "u")
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const EMAIL_RE = new RegExp(`^[^\\s@<>()\\[\\]\\\\,;:"]+@(?:${LABEL}\\.)+\\p{L}[\\p{L}\\p{M}\\p{N}-]{1,62}$`, "u")
 
 const COUNTRY_ENDINGS = new Set(
   (
@@ -68,12 +69,13 @@ function looksLikeWebAddress(value: string): boolean {
 
 export function normalizeUrlInput(raw: string): string {
   const value = raw.trim().replace(REPEATED_SCHEME_RE, "")
-  if (!value || HTTP_SCHEME_RE.test(value) || /\s/.test(value)) {
+  if (!value || /\s/.test(value)) {
     return value
   }
 
-  if (MALFORMED_HTTP_RE.test(value)) {
-    return value.replace(MALFORMED_HTTP_RE, "$1://")
+  const link = value.replace(WRITTEN_SCHEME_RE, "$1://")
+  if (HTTP_SCHEME_RE.test(link)) {
+    return link.replace(/^[^?#]*/, (address) => address.replace(/\\/g, "/"))
   }
 
   if (LOCALHOST_RE.test(value) || IPV4_RE.test(value)) {
@@ -85,7 +87,13 @@ export function normalizeUrlInput(raw: string): string {
 
 export function mayBeWebAddress(raw: string): boolean {
   const value = raw.trim()
-  return DOMAIN_RE.test(value) && normalizeUrlInput(value) === value && !/\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|png|jpe?g|gif|svg|webp|mp[34]|zip|rar|md|js|ts|py|sh|ps)$/i.test(value)
+  const looksTyped = DOMAIN_RE.test(value) || /^www\.\S+$/i.test(value)
+  return looksTyped && normalizeUrlInput(value) === value && !/\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|png|jpe?g|gif|svg|webp|mp[34]|zip|rar|md|js|ts|py|sh|ps)$/i.test(value)
+}
+
+export function hasSpaceInLink(raw: string): boolean {
+  const value = raw.trim()
+  return /^(?:https?:\/\/|www\.)\S+\s/i.test(value) && !isBrokenHttpText(value)
 }
 
 function parseHttpUrl(value: string): URL | null {
@@ -98,7 +106,7 @@ function parseHttpUrl(value: string): URL | null {
     if (url.protocol !== "http:" && url.protocol !== "https:") {
       return null
     }
-    if (!url.hostname || url.username || url.password) {
+    if (!HOST_RE.test(url.hostname) || url.username || url.password) {
       return null
     }
     return url
@@ -127,7 +135,7 @@ export function isBrokenHttpText(value: string): boolean {
   const [address] = value.split(/\s/, 1)
   try {
     const { hostname } = new URL(address)
-    return address !== value && !hostname.includes(".") && hostname !== "localhost"
+    return !HOST_RE.test(hostname) || (address !== value && !hostname.includes(".") && hostname !== "localhost")
   } catch {
     return true
   }

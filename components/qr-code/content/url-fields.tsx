@@ -5,7 +5,7 @@ import { ClipboardPaste, X } from "lucide-react"
 import { useLanguage } from "@/components/language-provider"
 import { toast } from "@/hooks/use-toast"
 import { MESSAGES } from "@/lib/messages"
-import { mayBeWebAddress, normalizeUrlInput } from "@/lib/qr/url"
+import { hasSpaceInLink, mayBeWebAddress, normalizeUrlInput } from "@/lib/qr/url"
 import { TextAreaField, Warning, type ContentFieldsProps } from "./fields"
 
 export function UrlFields(form: ContentFieldsProps) {
@@ -69,7 +69,15 @@ export function UrlFields(form: ContentFieldsProps) {
       label={t({ pt: "URL ou Texto para Codificar", en: "URL or Text to Encode", es: "URL o Texto para Codificar" })}
       placeholder={t({ pt: "Digite uma URL ou qualquer texto...", en: "Enter a URL or any text...", es: "Escribe una URL o cualquier texto..." })}
       hint={
-        mayBeWebAddress(inputUrl) ? (
+        hasSpaceInLink(inputUrl) ? (
+          <Warning>
+            {t({
+              pt: "Tem um espaço, então vai como texto. Se for tudo um link só, troque o espaço por %20.",
+              en: "It has a space, so it goes as text. If it is all one link, replace the space with %20.",
+              es: "Tiene un espacio, así que va como texto. Si todo es un solo enlace, cambia el espacio por %20.",
+            })}
+          </Warning>
+        ) : mayBeWebAddress(inputUrl) ? (
           <Warning>
             {t({
               pt: "Vai como texto. Para virar link, comece com https://",

@@ -3,9 +3,18 @@
 import type { ComponentProps } from "react"
 import { useLanguage } from "@/components/language-provider"
 import { Input } from "@/components/ui/input"
-import type { TranslationValue } from "@/lib/i18n"
+import { LOCALE_TAGS, type TranslationValue } from "@/lib/i18n"
 import { PAYLOAD_ERROR_MESSAGES } from "@/lib/qr/payload-messages"
-import { PIX_CITY_MAX, PIX_NAME_MAX, formatPixKey, pixDescriptionLimit, readPixKey, toPixText, type PixKeyType } from "@/lib/qr/pix"
+import {
+  PIX_CITY_MAX,
+  PIX_NAME_MAX,
+  formatPixKey,
+  parsePixAmount,
+  pixDescriptionLimit,
+  readPixKey,
+  toPixText,
+  type PixKeyType,
+} from "@/lib/qr/pix"
 import { PIX_KEY_CHOICES, type PixTipoChave } from "@/lib/qr/types"
 import { ChoiceField } from "./choice-fields"
 import { FieldPair, FieldStack, TextField, Warning, type ContentFieldsProps } from "./fields"
@@ -77,17 +86,31 @@ function PixKeyHint({ raw, choice }: { raw: string; choice: PixTipoChave }) {
   )
 }
 
+function InTheQr({ children }: { children: string }) {
+  const { t } = useLanguage()
+  return (
+    <>
+      {t({ pt: "No QR vai", en: "In the QR", es: "En el QR va" })}: <span className="font-medium text-foreground">{children}</span>
+    </>
+  )
+}
+
 function PixTextHint({ raw, max }: { raw: string; max: number }) {
   const { t } = useLanguage()
   const text = toPixText(raw, max)
   if (!text) {
     return <Warning>{t({ pt: "Use letras de A a Z.", en: "Use letters A to Z.", es: "Usa letras de la A a la Z." })}</Warning>
   }
-  return (
-    <>
-      {t({ pt: "No QR vai", en: "In the QR", es: "En el QR va" })}: <span className="font-medium text-foreground">{text}</span>
-    </>
-  )
+  return <InTheQr>{text}</InTheQr>
+}
+
+function PixAmountHint({ raw }: { raw: string }) {
+  const { t, language } = useLanguage()
+  const amount = parsePixAmount(raw)
+  if (amount) {
+    return <InTheQr>{new Intl.NumberFormat(LOCALE_TAGS[language], { style: "currency", currency: "BRL" }).format(Number(amount))}</InTheQr>
+  }
+  return /[^\d.,]|[.,].*[.,]/.test(raw.replace(/^\s*R\$|\s/gi, "")) ? <Warning>{t(PAYLOAD_ERROR_MESSAGES.pixAmountInvalid)}</Warning> : undefined
 }
 
 function needsTextHint(raw: string, max: number): boolean {
@@ -96,7 +119,7 @@ function needsTextHint(raw: string, max: number): boolean {
 
 export function PixFields(form: ContentFieldsProps) {
   const { t } = useLanguage()
-  const { pixChave, pixTipoChave, pixNome, pixCidade, pixDescricao } = form.valores
+  const { pixChave, pixTipoChave, pixNome, pixCidade, pixValor, pixDescricao } = form.valores
   const keyInput = KEY_INPUTS[pixTipoChave]
   const reading = readPixKey(pixChave, pixTipoChave)
   const limit = pixDescriptionLimit(reading.ok ? reading.key : null)
@@ -148,7 +171,8 @@ export function PixFields(form: ContentFieldsProps) {
           form={form}
           field="pixValor"
           label={t({ pt: "Valor (opcional)", en: "Amount (optional)", es: "Importe (opcional)" })}
-          placeholder="0,00"
+          hint={pixValor.trim() ? <PixAmountHint raw={pixValor} /> : undefined}
+          placeholder={t({ pt: "0,00", en: "0.00", es: "0,00" })}
           inputMode="decimal"
           autoComplete="off"
         />
@@ -168,6 +192,10 @@ export function PixFields(form: ContentFieldsProps) {
             </Warning>
           ) : used > limit ? (
             <Warning>{counter}</Warning>
+          ) : needsTextHint(pixDescricao, limit) ? (
+            <>
+              <PixTextHint raw={pixDescricao} max={limit} /> ({counter})
+            </>
           ) : (
             counter
           )

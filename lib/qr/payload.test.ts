@@ -104,12 +104,15 @@ describe("contatos e mensagens", () => {
     expect(valueOf(build("email", { emailPara: "a@b.com", emailAssunto: "Olá & tchau", emailCorpo: "linha 1\nlinha 2" }))).toBe(
       "mailto:a@b.com?subject=Ol%C3%A1%20%26%20tchau&body=linha%201%0Alinha%202",
     )
-    expect(build("email", { emailPara: "invalido" })).toEqual({ ok: false, error: "emailInvalid", field: "emailPara" })
+    expect(valueOf(build("email", { emailPara: "a?b&c@d.com" }))).toBe("mailto:a%3Fb%26c@d.com")
+    for (const emailPara of ["invalido", "ana@exemplo.com.", "Ana <ana@exemplo.com>"]) {
+      expect(build("email", { emailPara })).toEqual({ ok: false, error: "emailInvalid", field: "emailPara" })
+    }
   })
 
   it("preserva o + internacional em telefone e SMS", () => {
     expect(valueOf(build("phone", { telefonePara: "+55 (11) 99999-8888" }))).toBe("tel:+5511999998888")
-    expect(valueOf(build("sms", { smsPara: "+1 555 0100", smsCorpo: "oi" }))).toBe("SMSTO:+15550100:oi")
+    expect(valueOf(build("sms", { smsPara: "+1 555 555 0100", smsCorpo: "oi" }))).toBe("SMSTO:+15555550100:oi")
   })
 
   it("monta link do WhatsApp e valida o tamanho do número", () => {
@@ -203,7 +206,8 @@ describe("texto e link", () => {
     expect(valueOf(build("url", { inputUrl: "https//exemplo.com" }))).toBe("https://exemplo.com")
     expect(valueOf(build("url", { inputUrl: "http://http://exemplo.com" }))).toBe("http://exemplo.com")
     expect(valueOf(build("url", { inputUrl: "https://a.com veja isto" }))).toBe("https://a.com veja isto")
-    for (const text of ["https://", "https://meu site.com"]) {
+    expect(valueOf(build("url", { inputUrl: "https:\\\\exemplo.com\\a" }))).toBe("https://exemplo.com/a")
+    for (const text of ["https://", "https://meu site.com", "https://exemplo,com"]) {
       expect(build("url", { inputUrl: text })).toEqual({ ok: false, error: "urlInvalid", field: "inputUrl" })
     }
   })
@@ -251,6 +255,17 @@ describe("horário do evento", () => {
     expect(event({ veventHoraFim: "18:00", veventDiaTodo: true }).ok).toBe(true)
   })
 
+  it("recusa ano que não existe no calendário do celular", () => {
+    for (const year of ["0202", "0026", "1500", "9999"]) {
+      expect(event({ veventDataInicio: `${year}-03-10` }), year).toEqual({ ok: false, error: "eventDateInvalid", field: "veventDataInicio" })
+      expect(build("cupom", { cupomCodigo: "DEZ", cupomValidade: `${year}-03-10` }), year).toEqual({
+        ok: false,
+        error: "couponDateInvalid",
+        field: "cupomValidade",
+      })
+    }
+  })
+
   it("aponta o campo que falta ou que está errado", () => {
     expect(build("vevent", { veventResumo: "A" })).toEqual({ ok: false, error: "eventDateRequired", field: "veventDataInicio" })
     expect(event({ veventDataFim: "2026-01-09" })).toEqual({ ok: false, error: "eventEndBeforeStart", field: "veventDataFim" })
@@ -263,6 +278,15 @@ describe("números de telefone", () => {
     expect(valueOf(build("whatsapp", { whatsappPara: "(11) 98888-7777" }))).toBe("https://wa.me/5511988887777")
     expect(valueOf(build("whatsapp", { whatsappPara: "011 98888-7777" }))).toBe("https://wa.me/5511988887777")
     expect(build("whatsapp", { whatsappPara: "98888-7777" })).toEqual({ ok: false, error: "phoneAreaCode", field: "whatsappPara" })
+  })
+
+  it("em inglês e espanhol pede o código do país em todos os tipos", () => {
+    const number = "(212) 555-1234"
+    expect(build("whatsapp", { whatsappPara: number }, "en")).toEqual({ ok: false, error: "whatsappInvalid", field: "whatsappPara" })
+    expect(build("phone", { telefonePara: number }, "en")).toEqual({ ok: false, error: "phoneInvalid", field: "telefonePara" })
+    expect(build("sms", { smsPara: number }, "es")).toEqual({ ok: false, error: "smsInvalid", field: "smsPara" })
+    expect(build("vcard", { vcardNome: "Ana", vcardTelefone: number }, "es")).toMatchObject({ error: "vcardPhoneInvalid" })
+    expect(valueOf(build("pix", { pixChave: "(21) 98888-7777", pixNome: "Ana", pixCidade: "Rio" }, "en"))).toContain("0114+5521988887777")
   })
 
   it("não troca o número por outro em telefone e SMS", () => {

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 import {
   buildPixPayload,
   crc16,
-  detectPixKey,
   formatPixKey,
   isValidCnpj,
   isValidCpf,
@@ -11,6 +10,12 @@ import {
   readPixKey,
   toPixText,
 } from "./pix"
+import type { PixTipoChave } from "./types"
+
+function detectPixKey(raw: string, choice?: PixTipoChave) {
+  const reading = readPixKey(raw, choice)
+  return reading.ok ? reading.key : null
+}
 
 const BACEN_EXAMPLE =
   "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D"
@@ -74,7 +79,7 @@ describe("buildPixPayload", () => {
   })
 })
 
-describe("detectPixKey", () => {
+describe("chave no automático", () => {
   it("detecta cada tipo de chave", () => {
     expect(detectPixKey("529.982.247-25")).toEqual({ type: "cpf", value: "52998224725" })
     expect(detectPixKey("52998224725")).toEqual({ type: "cpf", value: "52998224725" })
@@ -106,7 +111,12 @@ describe("validação de documentos e valor", () => {
     expect(parsePixAmount("1.234,56")).toBe("1234.56")
     expect(parsePixAmount("R$ 99.90")).toBe("99.90")
     expect(parsePixAmount("0")).toBeNull()
-    expect(parsePixAmount("1,234")).toBeNull()
+    expect(parsePixAmount("1,234.56")).toBe("1234.56")
+    expect(parsePixAmount("1.234")).toBe("1234.00")
+    expect(parsePixAmount("1.234.567,8")).toBe("1234567.80")
+    for (const amount of ["1,234", "10.5,0", "1.50,00", "1.2345,00", "12.34.56", "1.234.56", "9".repeat(11), `1${"0".repeat(21)}`]) {
+      expect(parsePixAmount(amount), amount).toBeNull()
+    }
     expect(parsePixAmount("abc")).toBeNull()
   })
 })

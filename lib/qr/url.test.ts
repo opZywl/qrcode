@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isBrokenHttpText, isValidEmail, mayBeWebAddress, normalizeUrlInput, normalizeWhatsAppGroupLink, toHttpUrl, toLinkUrl, withAsciiHost } from "./url"
+import { hasSpaceInLink, isBrokenHttpText, isValidEmail, mayBeWebAddress, normalizeUrlInput, normalizeWhatsAppGroupLink, toHttpUrl, toLinkUrl, withAsciiHost } from "./url"
 
 describe("normalizeUrlInput", () => {
   it("corrige e completa URLs", () => {
@@ -51,11 +51,38 @@ describe("o que é link e o que é texto", () => {
     expect(mayBeWebAddress("texto")).toBe(false)
   })
 
+  it("avisa quando o espaço transforma o link em texto", () => {
+    for (const text of ["https://exemplo.com/meu arquivo.pdf", "https://a.com veja isto", "www.exemplo.com/a b"]) {
+      expect(hasSpaceInLink(text), text).toBe(true)
+    }
+    for (const text of ["https://exemplo.com/a", " https://exemplo.com ", "https://meu site.com", "veja https://a.com aqui", "texto comum"]) {
+      expect(hasSpaceInLink(text), text).toBe(false)
+    }
+  })
+
   it("conserta http escrito errado", () => {
     expect(normalizeUrlInput("https//exemplo.com")).toBe("https://exemplo.com")
     expect(normalizeUrlInput("http://http://exemplo.com")).toBe("http://exemplo.com")
     expect(normalizeUrlInput("https://https//exemplo.com")).toBe("https://exemplo.com")
     expect(normalizeUrlInput("https://a.com/?u=http://b.com")).toBe("https://a.com/?u=http://b.com")
+  })
+
+  it("troca a barra invertida e tira a barra sobrando", () => {
+    expect(normalizeUrlInput("https:\\\\exemplo.com")).toBe("https://exemplo.com")
+    expect(normalizeUrlInput("https:/\\exemplo.com")).toBe("https://exemplo.com")
+    expect(normalizeUrlInput("https:///exemplo.com")).toBe("https://exemplo.com")
+    expect(normalizeUrlInput("https://exemplo.com\\pasta\\a?b=\\c")).toBe("https://exemplo.com/pasta/a?b=\\c")
+  })
+
+  it("recusa domínio com vírgula ou ponto sobrando", () => {
+    for (const text of ["https://exemplo,com", "https://exemplo..com", "https://exemplo.com,", "https://(exemplo.com)", "https://exemplo,com veja"]) {
+      expect(isBrokenHttpText(text), text).toBe(true)
+      expect(toLinkUrl(text), text).toBeNull()
+    }
+    for (const text of ["https://exemplo.com.", "https://meu_site.exemplo.com", "http://[::1]:3000/a", "http://192.168.0.1", "https://pão.com.br/a,b"]) {
+      expect(isBrokenHttpText(text), text).toBe(false)
+    }
+    expect(mayBeWebAddress("www.exemplo,com.br")).toBe(true)
   })
 
   it("reconhece endereço quebrado", () => {
@@ -102,7 +129,11 @@ describe("auxiliares", () => {
   })
 
   it("valida email", () => {
-    expect(isValidEmail("a@b.co")).toBe(true)
-    expect(isValidEmail("a@b")).toBe(false)
+    for (const email of ["a@b.co", "ana.souza+loja@exemplo.com.br", "joão@pão.com.br", " ana@exemplo.com "]) {
+      expect(isValidEmail(email), email).toBe(true)
+    }
+    for (const email of ["a@b", "ana@exemplo.com.", "ana@exemplo.com,", "<ana@exemplo.com>", "ana@exemplo,com.br", "mailto:ana@exemplo.com", "ana@exemplo..com", "ana@-exemplo.com"]) {
+      expect(isValidEmail(email), email).toBe(false)
+    }
   })
 })

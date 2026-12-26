@@ -47,6 +47,7 @@ export type PayloadError =
   | "meetingUrlInvalid"
   | "menuNameRequired"
   | "couponCodeRequired"
+  | "couponDateInvalid"
 
 type PayloadFailure = { ok: false; error: PayloadError; field: keyof QrContentFields }
 
@@ -158,6 +159,9 @@ function pad(value: number): string {
   return String(value).padStart(2, "0")
 }
 
+const FIRST_YEAR = 1900
+const LAST_YEAR = 2999
+
 function parseDateInput(value: string): { year: number; month: number; day: number } | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
   if (!match) {
@@ -167,7 +171,7 @@ function parseDateInput(value: string): { year: number; month: number; day: numb
   const month = Number(match[2])
   const day = Number(match[3])
   const check = new Date(Date.UTC(year, month - 1, day))
-  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) {
+  if (year < FIRST_YEAR || year > LAST_YEAR || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) {
     return null
   }
   return { year, month, day }
@@ -232,7 +236,7 @@ function buildWifi(fields: QrContentFields): PayloadResult {
   return { ok: true, value: `${value};`, label: ssid.trim() }
 }
 
-function buildVCard(fields: QrContentFields): PayloadResult {
+function buildVCard(fields: QrContentFields, language: AppLanguage): PayloadResult {
   const firstName = fields.vcardNome.trim()
   const lastName = fields.vcardSobrenome.trim()
   const organization = fields.vcardOrganizacao.trim()
@@ -240,7 +244,7 @@ function buildVCard(fields: QrContentFields): PayloadResult {
     return fail("vcardNameRequired", "vcardNome")
   }
 
-  const phone = readPhone(fields.vcardTelefone)
+  const phone = readPhone(fields.vcardTelefone, language)
   if (!phone.ok && phone.problem !== "empty") {
     return fail(phoneError(phone.problem, "vcardPhoneInvalid", "vcardPhoneInvalid"), "vcardTelefone")
   }
@@ -358,12 +362,13 @@ function buildEmail(fields: QrContentFields): PayloadResult {
     fields.emailAssunto.trim() && `subject=${encodeURIComponent(fields.emailAssunto.trim())}`,
     fields.emailCorpo.trim() && `body=${encodeURIComponent(fields.emailCorpo)}`,
   ].filter(Boolean)
-  const value = `mailto:${encodeURI(to)}${params.length ? `?${params.join("&")}` : ""}`
+  const address = encodeURI(to).replace(/[?&#]/g, encodeURIComponent)
+  const value = `mailto:${address}${params.length ? `?${params.join("&")}` : ""}`
   return { ok: true, value, label: to }
 }
 
-function buildSms(fields: QrContentFields): PayloadResult {
-  const phone = readPhone(fields.smsPara)
+function buildSms(fields: QrContentFields, language: AppLanguage): PayloadResult {
+  const phone = readPhone(fields.smsPara, language)
   if (!phone.ok) {
     return fail(phoneError(phone.problem, "smsRequired", "smsInvalid"), "smsPara")
   }
@@ -424,8 +429,8 @@ function buildGeo(fields: QrContentFields): PayloadResult {
   }
 }
 
-function buildWhatsApp(fields: QrContentFields): PayloadResult {
-  const phone = readWhatsApp(fields.whatsappPara)
+function buildWhatsApp(fields: QrContentFields, language: AppLanguage): PayloadResult {
+  const phone = readWhatsApp(fields.whatsappPara, language)
   if (!phone.ok) {
     return fail(phoneError(phone.problem, "whatsappRequired", "whatsappInvalid"), "whatsappPara")
   }
@@ -444,8 +449,8 @@ function buildWhatsAppGroup(fields: QrContentFields): PayloadResult {
   return { ok: true, value: link, label: link }
 }
 
-function buildPhone(fields: QrContentFields): PayloadResult {
-  const phone = readPhone(fields.telefonePara)
+function buildPhone(fields: QrContentFields, language: AppLanguage): PayloadResult {
+  const phone = readPhone(fields.telefonePara, language)
   if (!phone.ok) {
     return fail(phoneError(phone.problem, "phoneRequired", "phoneInvalid"), "telefonePara")
   }
@@ -561,6 +566,9 @@ function buildCoupon(fields: QrContentFields, language: AppLanguage): PayloadRes
   }
   const labels = TEXT_LABELS[language]
   const validity = parseDateInput(fields.cupomValidade)
+  if (fields.cupomValidade.trim() && !validity) {
+    return fail("couponDateInvalid", "cupomValidade")
+  }
   const validityLabel = validity
     ? new Date(validity.year, validity.month - 1, validity.day).toLocaleDateString(LOCALE_TAGS[language])
     : ""
@@ -581,21 +589,21 @@ export function buildQrPayload(tipo: TipoConteudoQR, fields: QrContentFields, op
     case "wifi":
       return buildWifi(fields)
     case "vcard":
-      return buildVCard(fields)
+      return buildVCard(fields, options.language)
     case "vevent":
       return buildEvent(fields)
     case "email":
       return buildEmail(fields)
     case "sms":
-      return buildSms(fields)
+      return buildSms(fields, options.language)
     case "geo":
       return buildGeo(fields)
     case "whatsapp":
-      return buildWhatsApp(fields)
+      return buildWhatsApp(fields, options.language)
     case "whatsappGroup":
       return buildWhatsAppGroup(fields)
     case "phone":
-      return buildPhone(fields)
+      return buildPhone(fields, options.language)
     case "pix":
       return buildPix(fields)
     case "appstore":

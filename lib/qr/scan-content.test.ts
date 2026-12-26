@@ -175,6 +175,11 @@ describe("resumos", () => {
     ])
   })
 
+  it("mantém o ponto e vírgula do fim do nome", () => {
+    const text = generated("vcard", { vcardNome: "Ana;", vcardOrganizacao: "Doces;", vcardEndereco: "Rua A\\;", vcardCidade: "Santos;" })
+    expect(recognizeScan(text)).toMatchObject({ name: "Ana;", organization: "Doces;", address: "Rua A\\;, Santos;" })
+  })
+
   it("evento com hora, de dia inteiro e dentro de um calendário", () => {
     const timed = rows(
       generated("vevent", {

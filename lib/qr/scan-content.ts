@@ -200,7 +200,7 @@ function unescapeText(value: string): string {
 }
 
 function components(value: string): string[] {
-  return (value.match(/(?:\\[\s\S]|[^\\;])*(?:;|$)/g) ?? []).map((part) => unescapeText(part.replace(/;$/, "")))
+  return Array.from(value.matchAll(/((?:\\[\s\S]|[^\\;])*)(?:;|$)/g), ([, part]) => unescapeText(part))
 }
 
 function parseVCard(text: string): ScannedContent {

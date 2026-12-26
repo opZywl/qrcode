@@ -8,9 +8,9 @@ export const PAYLOAD_ERROR_MESSAGES: Record<PayloadError, TranslationValue> = {
     es: "Escribe una URL o un texto para codificar.",
   },
   urlInvalid: {
-    pt: "Este endereço está incompleto ou tem espaço. Confira o link.",
-    en: "This address is incomplete or has a space. Check the link.",
-    es: "Esta dirección está incompleta o tiene un espacio. Revisa el enlace.",
+    pt: "Este endereço está incompleto ou tem algo que não cabe nele, como espaço ou vírgula. Confira o link.",
+    en: "This address is incomplete or has something that doesn't belong, such as a space or a comma. Check the link.",
+    es: "Esta dirección está incompleta o tiene algo que no va, como un espacio o una coma. Revisa el enlace.",
   },
   wifiSsidRequired: {
     pt: "Informe o nome da rede (SSID).",
@@ -33,14 +33,14 @@ export const PAYLOAD_ERROR_MESSAGES: Record<PayloadError, TranslationValue> = {
     es: "Indica al menos nombre, apellido u organización.",
   },
   vcardPhoneInvalid: {
-    pt: "Telefone inválido. Use DDD + número, ex.: (11) 98888-7777.",
+    pt: "Telefone inválido. Use DDD + número, ex.: (11) 98888-7777. Se for de outro país, comece com + e o código do país.",
     en: "Invalid phone number. Use + and the country code, e.g. +1 555 123 4567.",
     es: "Teléfono no válido. Usa + y el código de país, p. ej. +34 612 345 678.",
   },
   vcardEmailInvalid: {
-    pt: "Email inválido. Confira se falta o @ ou o final, ex.: nome@exemplo.com.",
-    en: "Invalid email. Check the @ and the ending, e.g. name@example.com.",
-    es: "Correo no válido. Revisa la @ y el final, p. ej. nombre@ejemplo.com.",
+    pt: "Email inválido. Escreva só o endereço, sem nada antes nem depois, ex.: nome@exemplo.com.",
+    en: "Invalid email. Enter only the address, with nothing before or after it, e.g. name@example.com.",
+    es: "Correo no válido. Escribe solo la dirección, sin nada antes ni después, p. ej. nombre@ejemplo.com.",
   },
   vcardWebsiteInvalid: {
     pt: "Site inválido. Use um endereço sem espaços, ex.: exemplo.com.",
@@ -63,9 +63,9 @@ export const PAYLOAD_ERROR_MESSAGES: Record<PayloadError, TranslationValue> = {
     es: "Indica la hora de inicio, ya que hay una hora de fin.",
   },
   eventDateInvalid: {
-    pt: "Data ou hora do evento inválida.",
-    en: "Invalid event date or time.",
-    es: "Fecha u hora del evento no válida.",
+    pt: "Data ou hora do evento inválida. Confira o ano.",
+    en: "Invalid event date or time. Check the year.",
+    es: "Fecha u hora del evento no válida. Revisa el año.",
   },
   eventEndBeforeStart: {
     pt: "O fim do evento precisa ser depois do início.",
@@ -78,9 +78,9 @@ export const PAYLOAD_ERROR_MESSAGES: Record<PayloadError, TranslationValue> = {
     es: "Indica el correo de destino.",
   },
   emailInvalid: {
-    pt: "Email de destino inválido.",
-    en: "Invalid recipient email.",
-    es: "Correo de destino no válido.",
+    pt: "Email de destino inválido. Escreva só o endereço, sem nada antes nem depois, ex.: nome@exemplo.com.",
+    en: "Invalid recipient email. Enter only the address, with nothing before or after it, e.g. name@example.com.",
+    es: "Correo de destino no válido. Escribe solo la dirección, sin nada antes ni después, p. ej. nombre@ejemplo.com.",
   },
   smsRequired: {
     pt: "Informe o número de destino.",
@@ -88,7 +88,7 @@ export const PAYLOAD_ERROR_MESSAGES: Record<PayloadError, TranslationValue> = {
     es: "Indica el número de destino.",
   },
   smsInvalid: {
-    pt: "Número de destino inválido. Use DDD + número, ex.: (11) 98888-7777.",
+    pt: "Número de destino inválido. Use DDD + número, ex.: (11) 98888-7777. Se for de outro país, comece com + e o código do país.",
     en: "Invalid destination number. Use + and the country code, e.g. +1 555 123 4567.",
     es: "Número de destino no válido. Usa + y el código de país, p. ej. +34 612 345 678.",
   },
@@ -128,7 +128,7 @@ export const PAYLOAD_ERROR_MESSAGES: Record<PayloadError, TranslationValue> = {
     es: "Indica el número de teléfono.",
   },
   phoneInvalid: {
-    pt: "Número de telefone inválido. Use DDD + número, ex.: (11) 98888-7777.",
+    pt: "Número de telefone inválido. Use DDD + número, ex.: (11) 98888-7777. Se for de outro país, comece com + e o código do país.",
     en: "Invalid phone number. Use + and the country code, e.g. +1 555 123 4567.",
     es: "Número de teléfono no válido. Usa + y el código de país, p. ej. +34 612 345 678.",
   },
@@ -139,8 +139,8 @@ export const PAYLOAD_ERROR_MESSAGES: Record<PayloadError, TranslationValue> = {
   },
   phoneAreaCode: {
     pt: "Falta o DDD antes do número, ex.: (11) 98888-7777.",
-    en: "The area code is missing. Start with + and the country code.",
-    es: "Falta el código de área. Empieza con + y el código de país.",
+    en: "The area code is missing, e.g. +55 (11) 98888-7777.",
+    es: "Falta el código de área, p. ej. +55 (11) 98888-7777.",
   },
   pixKeyRequired: {
     pt: "Informe a chave PIX.",
@@ -256,5 +256,10 @@ export const PAYLOAD_ERROR_MESSAGES: Record<PayloadError, TranslationValue> = {
     pt: "Informe o código do cupom.",
     en: "Enter the coupon code.",
     es: "Indica el código del cupón.",
+  },
+  couponDateInvalid: {
+    pt: "Data de validade inválida. Confira o ano.",
+    en: "Invalid expiry date. Check the year.",
+    es: "Fecha de validez no válida. Revisa el año.",
   },
 }
