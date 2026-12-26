@@ -31,7 +31,7 @@ const KANJI_AND_LATIN = `
 
 beforeAll(async () => {
   const file = await readFile(createRequire(import.meta.url).resolve("zxing-wasm/reader/zxing_reader.wasm"))
-  await loadZxing({ binary: file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer })
+  await loadZxing(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer)
 })
 
 describe("leitura com o ZXing", () => {

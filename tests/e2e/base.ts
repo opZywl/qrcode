@@ -9,7 +9,7 @@ let ready: Promise<void> | undefined
 
 function zxing(): Promise<void> {
   ready ??= readFile(createRequire(import.meta.url).resolve("zxing-wasm/reader/zxing_reader.wasm")).then((file) =>
-    loadZxing({ binary: file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer }),
+    loadZxing(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer),
   )
   return ready
 }

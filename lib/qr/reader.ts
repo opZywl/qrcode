@@ -46,6 +46,7 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
   const waiting = new Map<number, Waiting>()
   let worker: Worker | null = null
   let lastId = 0
+  let loaded = false
 
   const take = (id: number) => {
     const entry = waiting.get(id)
@@ -54,9 +55,7 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
     return entry
   }
 
-  const stop = (settle: (entry: Waiting) => void) => {
-    worker?.terminate()
-    worker = null
+  const settleAll = (settle: (entry: Waiting) => void) => {
     for (const id of [...waiting.keys()]) {
       const entry = take(id)
       if (entry) {
@@ -65,11 +64,20 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
     }
   }
 
+  const stop = (settle: (entry: Waiting) => void) => {
+    worker?.terminate()
+    worker = null
+    settleAll(settle)
+  }
+
   const giveUp = () => stop((entry) => entry.resolve(null))
+  const expire = () => (loaded ? giveUp() : stop((entry) => entry.reject(new ReaderUnavailableError())))
 
   const start = () => {
+    loaded = false
     const created = open()
     created.addEventListener("message", ({ data }: MessageEvent<ReaderAnswer>) => {
+      loaded = true
       const entry = take(data.id)
       if ("failed" in data) {
         entry?.reject(new Error("reader"))
@@ -95,10 +103,12 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
           reject(new ReaderUnavailableError("worker", { cause }))
           return
         }
-        waiting.set(id, { resolve, reject, timer: limitMs === undefined ? undefined : setTimeout(giveUp, limitMs) })
+        waiting.set(id, { resolve, reject, timer: limitMs === undefined ? undefined : setTimeout(expire, limitMs) })
       }),
     cancel: () => {
-      if (waiting.size > 0) {
+      if (!loaded) {
+        settleAll((entry) => entry.resolve(null))
+      } else if (waiting.size > 0) {
         giveUp()
       }
     },

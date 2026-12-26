@@ -8,8 +8,11 @@ const FIRST_WAIT_MS = 1000
 const LAST_WAIT_MS = 3000
 
 const zxing = createEngine(async () => {
-  const engine = await import("@/lib/qr/zxing")
-  await engine.loadZxing({ url: new URL("zxing-wasm/reader/zxing_reader.wasm", import.meta.url).href })
+  const [engine, wasm] = await Promise.all([import("@/lib/qr/zxing"), fetch(new URL("zxing-wasm/reader/zxing_reader.wasm", import.meta.url))])
+  if (!wasm.ok) {
+    throw new Error("wasm")
+  }
+  await engine.loadZxing(await wasm.arrayBuffer())
   return engine
 })
 

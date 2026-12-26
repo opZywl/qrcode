@@ -112,12 +112,35 @@ describe("leitor em outro processo", () => {
   it("desiste no limite de tempo e encerra o processo", async () => {
     vi.useFakeTimers()
     const { reader, workers } = setup()
+    void reader.read(task())
+    workers[0].answer({ id: 1, read: null })
     const read = reader.read(task(), 1000)
     await vi.advanceTimersByTimeAsync(999)
     expect(workers[0].terminated).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
     expect(await read).toBeNull()
     expect(workers[0].terminated).toBe(true)
+  })
+
+  it("no limite de tempo, avisa se o leitor nem chegou a carregar", async () => {
+    vi.useFakeTimers()
+    const { reader } = setup()
+    const read = expect(reader.read(task(), 1000)).rejects.toBeInstanceOf(ReaderUnavailableError)
+    await vi.advanceTimersByTimeAsync(1000)
+    await read
+  })
+
+  it("cancelar enquanto o leitor carrega não joga o download fora", async () => {
+    const { reader, workers } = setup()
+    const first = reader.read(task())
+    reader.cancel()
+    expect(await first).toBeNull()
+    const second = reader.read(task())
+    workers[0].answer({ id: 1, read: null })
+    workers[0].answer({ id: 2, read: READ })
+    expect(await second).toBe(READ)
+    expect(workers).toHaveLength(1)
+    expect(workers[0].terminated).toBe(false)
   })
 
   it("não encerra depois de responder dentro do tempo", async () => {

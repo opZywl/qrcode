@@ -12,11 +12,8 @@ const OPTIONS: ReaderOptions = {
   tryDownscale: true,
 }
 
-export async function loadZxing(source: { url: string } | { binary: ArrayBuffer }): Promise<void> {
-  await prepareZXingModule({
-    overrides: "url" in source ? { locateFile: () => source.url } : { wasmBinary: source.binary },
-    fireImmediately: true,
-  })
+export async function loadZxing(wasmBinary: ArrayBuffer): Promise<void> {
+  await prepareZXingModule({ overrides: { wasmBinary }, fireImmediately: true })
 }
 
 async function readOpaque({ width, height }: PixelImage, data: Uint8ClampedArray, tryDenoise: boolean): Promise<ScanRead | null> {
