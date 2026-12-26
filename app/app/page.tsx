@@ -7,15 +7,9 @@ import { buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { LOCALE_TAGS, type TranslationValue } from "@/lib/i18n"
 import { readAppPageParams, storeForUserAgent, type AppPageParams } from "@/lib/qr/stores"
-import { SITE_NAME } from "@/lib/site"
+import { SITE_TITLE } from "@/lib/site"
 import { cn } from "@/lib/utils"
 import { preferredLanguage } from "./preferred-language"
-
-export const metadata: Metadata = {
-  title: `App | ${SITE_NAME}`,
-  robots: { index: false, follow: false },
-  alternates: {},
-}
 
 const TEXTS = {
   title: { pt: "Baixar o aplicativo", en: "Download the app", es: "Descargar la aplicación" },
@@ -34,6 +28,15 @@ const TEXTS = {
   },
   home: { pt: "Ir para a página inicial", en: "Go to the home page", es: "Ir a la página de inicio" },
 } satisfies Record<string, TranslationValue>
+
+export async function generateMetadata(): Promise<Metadata> {
+  const language = preferredLanguage((await headers()).get("accept-language"))
+  return {
+    title: `${TEXTS.title[language]} | ${SITE_TITLE[language]}`,
+    robots: { index: false, follow: false },
+    alternates: {},
+  }
+}
 
 const linkClassName = cn(buttonVariants({ variant: "outline", size: "lg" }), "h-auto min-h-12 w-full whitespace-normal py-2 text-center")
 

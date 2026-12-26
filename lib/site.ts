@@ -1,4 +1,12 @@
-export const SITE_NAME = "Gerador QR Code ¥$"
+import type { TranslationValue } from "@/lib/i18n"
+
+export const SITE_TITLE: TranslationValue = {
+  pt: "Gerador QR Code ¥$",
+  en: "QR Code Generator ¥$",
+  es: "Generador QR ¥$",
+}
+
+export const SITE_NAME = SITE_TITLE.pt
 
 export const SITE_DESCRIPTION =
   "Crie QR Codes de link, Pix, Wi-Fi, WhatsApp, contato, evento e mais. Escolha cores, logo e moldura e baixe em PNG ou SVG, de graça e sem cadastro."

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import AppDownloadPage, { metadata } from "./page"
+import AppDownloadPage, { generateMetadata } from "./page"
 
 const request = vi.hoisted(() => ({ headers: new Headers() }))
 
@@ -47,7 +47,14 @@ describe("página de download do aplicativo", () => {
     }
   })
 
-  it("fica fora dos buscadores", () => {
-    expect(metadata.robots).toEqual({ index: false, follow: false })
+  it("fica fora dos buscadores e leva o título no idioma do navegador", async () => {
+    for (const [language, title] of [
+      ["pt-BR", "Baixar o aplicativo | Gerador QR Code ¥$"],
+      ["en-US", "Download the app | QR Code Generator ¥$"],
+      ["es-MX", "Descargar la aplicación | Generador QR ¥$"],
+    ]) {
+      request.headers = new Headers({ "accept-language": language })
+      expect(await generateMetadata()).toMatchObject({ title, robots: { index: false, follow: false } })
+    }
   })
 })

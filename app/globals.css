@@ -189,6 +189,14 @@
     overflow-x: clip;
   }
 
+  html[data-traduzindo] body {
+    -webkit-text-fill-color: transparent;
+  }
+
+  html[data-traduzindo] :is(input, textarea):not(:placeholder-shown) {
+    -webkit-text-fill-color: currentcolor;
+  }
+
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;

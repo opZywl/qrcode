@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { GithubIcon } from "@/components/ui/icons"
 import { LanguageSelector } from "@/components/ui/language-selector"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
+import { useDocumentTitle } from "@/hooks/use-document-title"
+import { SITE_TITLE } from "@/lib/site"
 
 interface GeneratorHeaderProps {
   onAbout: () => void
@@ -22,6 +24,8 @@ export function GeneratorHeader({ onAbout, onPrepareAbout }: GeneratorHeaderProp
   const { t, language } = useLanguage()
   const aboutLabel = t({ pt: "Sobre o projeto e GitHub", en: "About the project and GitHub", es: "Sobre el proyecto y GitHub" })
   const [first, second] = TITLE_LINES[language]
+  const title = t(SITE_TITLE)
+  useDocumentTitle(title)
 
   return (
     <header className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 xl:gap-y-4">
@@ -30,7 +34,7 @@ export function GeneratorHeader({ onAbout, onPrepareAbout }: GeneratorHeaderProp
         <QrCode aria-hidden strokeWidth={2.25} className="size-9 shrink-0 max-[339px]:hidden sm:size-11 xl:hidden" />
         <div className="min-w-0">
           <h1
-            aria-label={t({ pt: "Gerador QR Code ¥$", en: "QR Code Generator ¥$", es: "Generador QR ¥$" })}
+            aria-label={title}
             className="text-[clamp(1.2rem,calc(11.67vw-1.1rem),1.75rem)] leading-none font-bold tracking-[-0.02em] text-tinta sm:text-[2.125rem] xl:text-[2.75rem]"
           >
             {first}

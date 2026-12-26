@@ -1,4 +1,5 @@
 import { EarlySubmitScript } from "@/components/early-submit-script"
+import { LanguageScript } from "@/components/language-script"
 import { QrGenerator } from "@/components/qr-code/qr-generator"
 import { AUTHOR_NAME, LINKS, SITE_DESCRIPTION, SITE_NAME, getSiteUrl } from "@/lib/site"
 
@@ -23,6 +24,7 @@ export default function HomePage() {
   return (
     <main>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }} />
+      <LanguageScript />
       <EarlySubmitScript />
       <noscript>
         <p className="p-6 text-center text-sm">

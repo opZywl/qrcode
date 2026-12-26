@@ -61,8 +61,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const localeTag = LOCALE_TAGS[language]
 
   useEffect(() => {
-    document.documentElement.lang = localeTag
-  }, [localeTag])
+    const root = document.documentElement
+    root.lang = localeTag
+    if (language === getSnapshot()) {
+      delete root.dataset.traduzindo
+    }
+  }, [language, localeTag])
 
   const t = useCallback((value: TranslationValue) => value[language], [language])
 
