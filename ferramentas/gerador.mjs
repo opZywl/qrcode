@@ -10,6 +10,8 @@ const RAIZ = resolve(import.meta.dirname, "..")
 const REGISTRO = join(RAIZ, "dev.log")
 const NEXT = join("node_modules", "next", "dist", "bin", "next")
 const PORTA_PADRAO = 3000
+const PORTA_MAIOR = 65_000
+const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d{5,30}\/[\w-]{20,200}$/
 const MODOS = { dev: "modo de desenvolvimento", prod: "versão final", check: "checagens", telas: "testes de tela" }
 const PASSOS = { dev: 4, prod: 5, check: 7, telas: 5 }
 const SEM_ABRIR = { check: checar, telas: testarTelas }
@@ -148,11 +150,14 @@ async function rodar(comando, motivo, aoVivo = false) {
   nota(`Certo em ${duracao(inicio)}.`)
 }
 
-async function temWebhook(modo) {
+async function situacaoDoWebhook(modo) {
   const { default: env } = await import("@next/env")
-  const definida = !!env.loadEnvConfig(RAIZ, modo === "dev", { info() {}, error() {} }).combinedEnv.DISCORD_WEBHOOK_URL
+  const endereco = env.loadEnvConfig(RAIZ, modo === "dev", { info() {}, error() {} }).combinedEnv.DISCORD_WEBHOOK_URL?.trim()
   env.resetEnv()
-  return definida
+  if (!endereco) return "Sem DISCORD_WEBHOOK_URL: nada é enviado ao Discord."
+  return WEBHOOK_RE.test(endereco)
+    ? "DISCORD_WEBHOOK_URL definida: cada código gerado envia um resumo ao Discord."
+    : amarelo("A DISCORD_WEBHOOK_URL não é o endereço de um webhook do Discord: nada será enviado.")
 }
 
 async function resposta(endereco, opcoes = {}) {
@@ -246,6 +251,9 @@ async function checar() {
   await rodar(`${NPM} run build`, "O build falhou.")
   etapa("Pacotes com falha de segurança conhecida")
   await rodar(`${NPM} audit --omit=dev`, "O npm audit achou pacotes com falha conhecida.")
+  if ((await executar(`${NPM} audit`)).codigo) {
+    nota(amarelo("Há falha conhecida em pacote usado só no desenvolvimento. O GitHub recusa pull request que traz um pacote assim. Para ver: npm audit"))
+  }
   resultado(verde, "OK", "Tudo certo. Pode enviar.")
 }
 
@@ -267,7 +275,7 @@ async function principal() {
   if (["ajuda", "help", "/?", "-h", "--help"].includes(pedido)) return ajuda()
   if (!Object.hasOwn(MODOS, pedido)) throw new Falha(`Não conheço a opção "${process.argv[2]}". Para ver as opções: dev.cmd ajuda`)
   const pedida = process.argv[3] === undefined ? PORTA_PADRAO : Number(process.argv[3])
-  if (!Number.isInteger(pedida) || pedida < 1 || pedida > 65_000) throw new Falha(`"${process.argv[3]}" não é uma porta. Exemplo: dev.cmd dev 4000`)
+  if (!Number.isInteger(pedida) || pedida < 1 || pedida > PORTA_MAIOR) throw new Falha(`"${process.argv[3]}" não é uma porta. Exemplo: dev.cmd dev 4000`)
   if (process.platform === "win32" && RAIZ.includes("&") && pedido !== "dev") {
     throw new Falha("No Windows, o npm se perde em pasta com & no caminho.", [`O projeto está em ${RAIZ}`, "Tire o & do nome da pasta, ou mude o projeto de lugar, e rode de novo."])
   }
@@ -282,7 +290,7 @@ async function principal() {
   if (aberto) {
     resultado(verde, "OK", `O gerador já estava aberto em ${forte(endereco)}`)
     if (pedido === "prod") nota(amarelo("É a versão compilada antes. Para ver mudanças novas, feche a outra janela e rode de novo."))
-    nota(`Se for de outra cópia do projeto, escolha outra porta: dev.cmd ${pedido} ${porta + 1000}`)
+    nota(`Se for de outra cópia do projeto, escolha outra porta: dev.cmd ${pedido} ${porta > PORTA_MAIOR - 1000 ? porta - 1000 : porta + 1000}`)
     nota("Para parar, feche a janela em que ele foi iniciado.")
     abrirChrome(endereco)
     return esperar(process.stdout.isTTY ? 5000 : 0)
@@ -300,7 +308,7 @@ async function principal() {
     await rodar(`${NPM} run build`, "O build falhou.")
   }
   etapa("Subindo o site")
-  nota((await temWebhook(pedido)) ? "DISCORD_WEBHOOK_URL definida: cada código gerado envia um resumo ao Discord." : "Sem DISCORD_WEBHOOK_URL: nada é enviado ao Discord.")
+  nota(await situacaoDoWebhook(pedido))
   await subir(pedido, porta)
   etapa("Conferindo os endereços")
   await conferir(endereco)

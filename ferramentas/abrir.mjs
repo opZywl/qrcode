@@ -8,4 +8,4 @@ if (maior < 22 || (maior === 22 && menor < 12)) {
   process.exit(1)
 }
 
-await import("./gerador.mjs")
+import("./gerador.mjs")
