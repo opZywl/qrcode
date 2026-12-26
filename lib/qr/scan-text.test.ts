@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { decodeBytes, decodeChunks } from "./scan-text"
-import { JAPANESE_BYTES, latin1 } from "./test-pixels"
+import { JAPANESE_BYTES, latin1, windows1252 } from "./test-pixels"
 
 describe("bytes lidos", () => {
   it("prefere UTF-8 e cai para windows-1252", () => {
@@ -21,6 +21,15 @@ describe("bytes lidos", () => {
     expect(decodeBytes([0x72, 0x6f, 0x63, 0x6b, 0x92, 0x6e, 0x92, 0x72, 0x6f, 0x6c, 0x6c]).text).toBe("rock’n’roll")
     expect(decodeBytes([0x95, 0x95, 0x95, 0x95, 0x95, 0x95]).text).toBe("••••••")
     expect(decodeBytes([0x93, 0x53, 0xe3, 0x6f, 0x94, 0x20, 0x97, 0x20, 0xe9]).text).toBe("“São” — é")
+  })
+
+  it.each(["•AÇÃO DE NATAL", "PROMOÇÃO—AÇÃO", "D’AÇÃO", "“déjà”", "L’ÉTÉ", "SOLUÇÃO–AÇÕES", "ça–Cœur"])("marca colada em letra acentuada continua em português: %s", (text) => {
+    expect(decodeBytes(windows1252(text))).toEqual({ text, legible: true })
+  })
+
+  it("lê japonês só com kanji", () => {
+    expect(decodeBytes([0x8a, 0x94, 0x8e, 0xae, 0x89, 0xef, 0x8e, 0xd0]).text).toBe("株式会社")
+    expect(decodeBytes([0x93, 0xfa, 0x96, 0x7b, 0x8c, 0xea]).text).toBe("日本語")
   })
 
   it("junta trechos numéricos e Latin-1 sem perder nada", () => {

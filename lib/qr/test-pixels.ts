@@ -84,3 +84,11 @@ export const JAPANESE_BYTES = {
 export function latin1(text: string): number[] {
   return Array.from(text, (char) => char.charCodeAt(0))
 }
+
+const WINDOWS_1252 = new Map(
+  Array.from({ length: 256 }, (_, byte) => [new TextDecoder("windows-1252").decode(Uint8Array.of(byte)), byte]),
+)
+
+export function windows1252(text: string): number[] {
+  return Array.from(text, (char) => WINDOWS_1252.get(char) ?? 0x3f)
+}

@@ -10,7 +10,8 @@ export interface ScanChunk {
   bytes?: number[]
 }
 
-const JAPANESE_RE = /[\u3041-\u3096\u30A1-\u30FA]|(?!(.)\1\1)[\u4E00-\u9FFF\uFF66-\uFF9F]{3}/
+const KANA_RE = /[\u3041-\u3096\u30A1-\u30FA]|[\uFF66-\uFF9F]{3}/
+const KANJI_BYTES_RE = /(?!(..)\1\1)(?:[\x88-\x9F][\x40-\xFC]){3}/
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/
 
 export function isLegible(text: string): boolean {
@@ -30,9 +31,9 @@ export function decodeUtf8(bytes: ArrayLike<number>): string | null {
 }
 
 export function decodeJapanese(bytes: ArrayLike<number>): string | null {
-  const mayBeJapanese = Array.from(bytes).some((byte) => byte > 0x80 && byte < 0xa0)
-  const text = mayBeJapanese ? decodeStrict("shift_jis", bytes) : null
-  return text !== null && JAPANESE_RE.test(text) ? text : null
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("")
+  const text = /[\x81-\x9F]/.test(binary) ? decodeStrict("shift_jis", bytes) : null
+  return text !== null && (KANA_RE.test(text) || KANJI_BYTES_RE.test(binary)) ? text : null
 }
 
 export function decodeBytes(bytes: ArrayLike<number>): { text: string; legible: boolean } {
