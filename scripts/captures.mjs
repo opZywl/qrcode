@@ -211,6 +211,11 @@ const phones = [
   },
 ]
 
+const installScreens = {
+  celular: phones[3],
+  computador: shots["04-pronto"],
+}
+
 async function photo(making) {
   const page = await making
   await closeToasts(page)
@@ -249,8 +254,15 @@ async function save(name, png) {
 try {
   const wanted = process.argv.slice(2)
   const languages = Object.entries(LANGUAGES).filter(([code]) => !wanted.some((name) => name in LANGUAGES) || wanted.includes(code))
-  const names = [...Object.keys(shots), "celular"].filter((name) => wanted.every((other) => other in LANGUAGES) || wanted.includes(name))
+  const chosen = (name) => wanted.every((other) => other in LANGUAGES) || wanted.includes(name)
+  const names = [...Object.keys(shots), "celular"].filter(chosen)
   const jobs = []
+  if (chosen("telas")) {
+    await mkdir(new URL("public/telas/", root), { recursive: true })
+    for (const [name, screen] of Object.entries(installScreens)) {
+      jobs.push(async () => save(`public/telas/${name}.webp`, await photo(screen(LANGUAGES.pt))))
+    }
+  }
   for (const [, language] of languages) {
     await mkdir(new URL(`${language.folder}/`, root), { recursive: true })
     for (const name of names) {

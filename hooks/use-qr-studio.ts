@@ -67,6 +67,9 @@ function clock(): Clock {
 }
 
 function reportGenerated(payload: QrEventPayload) {
+  if (!navigator.onLine) {
+    return
+  }
   try {
     void fetch("/api/qr-events", {
       method: "POST",
@@ -295,6 +298,14 @@ export function useQrStudio(siteUrl: string) {
     [language, salvar, siteUrl],
   )
 
+  const abrirTipo = useCallback(
+    (next: TipoConteudoQR) => {
+      mudarTipo(next)
+      salvar((current) => ({ ...current, tiposVisiveis: withVisibleType(next, current.tiposVisiveis) }))
+    },
+    [mudarTipo, salvar],
+  )
+
   const usarDoHistorico = useCallback(
     (entrada: EntradaQRCode) => {
       const campos = pickContentFields(entrada.tipoConteudo, contentFromEntry(entrada))
@@ -510,6 +521,7 @@ export function useQrStudio(siteUrl: string) {
     tiposVisiveis: library.tiposVisiveis,
     mudarConteudo,
     mudarTipo,
+    abrirTipo,
     mudarAparencia,
     gerar,
     limparConteudo,

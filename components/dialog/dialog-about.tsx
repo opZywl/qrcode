@@ -1,8 +1,10 @@
 "use client"
 
-import { Bug, ExternalLink, FolderGit2, UserRound } from "lucide-react"
+import { Bug, Download, ExternalLink, FolderGit2, UserRound } from "lucide-react"
 import { useLanguage } from "@/components/language-provider"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { runsAsApp, useInstallPrompt } from "@/hooks/use-install-prompt"
 import type { TranslationValue } from "@/lib/i18n"
 import { LINKS } from "@/lib/site"
 
@@ -52,6 +54,7 @@ const PRIVACY: readonly TranslationValue[] = [
 
 export function DialogAbout({ aberto, onAbertoChange }: DialogAboutProps) {
   const { t } = useLanguage()
+  const instalar = useInstallPrompt()
 
   return (
     <Dialog open={aberto} onOpenChange={onAbertoChange}>
@@ -84,6 +87,32 @@ export function DialogAbout({ aberto, onAbertoChange }: DialogAboutProps) {
               </li>
             ))}
           </ul>
+          <section aria-labelledby="aplicativo-titulo" className="space-y-2">
+            <h3 id="aplicativo-titulo" className="text-sm font-semibold">
+              {t({ pt: "Como aplicativo", en: "As an app", es: "Como aplicación" })}
+            </h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {t({
+                pt: "Depois do primeiro código, ele abre e funciona sem internet. Instalado no Android, também lê as imagens que você mandar pelo botão Compartilhar.",
+                en: "After the first code, it opens and works with no internet. Installed on Android, it also reads the images you send with the Share button.",
+                es: "Después del primer código, se abre y funciona sin internet. Instalado en Android, también lee las imágenes que envíes con el botón Compartir.",
+              })}
+            </p>
+            {instalar ? (
+              <Button type="button" className="h-11 w-full sm:h-10" onClick={() => void instalar()}>
+                <Download />
+                {t({ pt: "Instalar", en: "Install", es: "Instalar" })}
+              </Button>
+            ) : runsAsApp() ? null : (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {t({
+                  pt: "Para instalar, use o menu do navegador. No iPhone: Compartilhar e Adicionar à Tela de Início.",
+                  en: "To install it, use the browser menu. On iPhone: Share, then Add to Home Screen.",
+                  es: "Para instalarla, usa el menú del navegador. En iPhone: Compartir y Añadir a pantalla de inicio.",
+                })}
+              </p>
+            )}
+          </section>
           <section aria-labelledby="privacidade-titulo" className="space-y-2">
             <h3 id="privacidade-titulo" className="text-sm font-semibold">
               {t({ pt: "Seus dados", en: "Your data", es: "Tus datos" })}

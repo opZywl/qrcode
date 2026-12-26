@@ -17,7 +17,10 @@ import { PanelBoundary } from "@/components/ui/panel-boundary"
 import { toasterPart } from "@/components/ui/toaster"
 import { useEarlyInput } from "@/hooks/use-early-input"
 import { useIdleParts } from "@/hooks/use-idle-parts"
+import "@/hooks/use-install-prompt"
+import { useLaunch } from "@/hooks/use-launch"
 import { useLazyPanel } from "@/hooks/use-lazy-panel"
+import { useOfflineCopy } from "@/hooks/use-offline-copy"
 import { useQrStudio } from "@/hooks/use-qr-studio"
 import { CONTENT_TYPE_META } from "@/lib/qr/labels"
 import { hasAnyContent } from "@/lib/qr/payload"
@@ -69,6 +72,7 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
   const about = useLazyPanel(loadAbout)
   const reset = useLazyPanel(loadReset)
   const [aba, setAba] = useState<ScannerTab>("camera")
+  const [imagemRecebida, setImagemRecebida] = useState<File | null>(null)
   const [tipoReset, setTipoReset] = useState<ResetDialogKind>("content")
   const formRef = useRef<HTMLFormElement>(null)
   const outputRef = useRef<HTMLDivElement>(null)
@@ -101,6 +105,26 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
   const usarLeitura = (texto: string) => {
     studio.usarTexto(texto)
     mostrarCampos()
+  }
+
+  useOfflineCopy(studio.historico.length > 0 || scanner.Panel !== null)
+  useLaunch({
+    onTipo: studio.abrirTipo,
+    onTexto: usarLeitura,
+    onLeitor: (imagem) => {
+      if (imagem) {
+        setAba("image")
+        setImagemRecebida(imagem)
+      }
+      void scanner.abrir()
+    },
+  })
+
+  const mudarLeitor = (aberto: boolean) => {
+    scanner.setAberto(aberto)
+    if (!aberto) {
+      setImagemRecebida(null)
+    }
   }
 
   const pedirReset = (kind: ResetDialogKind) => {
@@ -217,8 +241,15 @@ export function QrGenerator({ siteUrl }: { siteUrl: string }) {
       </div>
 
       {scanner.Panel ? (
-        <PanelBoundary onClose={() => scanner.setAberto(false)}>
-          <scanner.Panel aberto={scanner.aberto} onAbertoChange={scanner.setAberto} aba={aba} onAbaChange={setAba} onUsarConteudo={usarLeitura} />
+        <PanelBoundary onClose={() => mudarLeitor(false)}>
+          <scanner.Panel
+            aberto={scanner.aberto}
+            onAbertoChange={mudarLeitor}
+            aba={aba}
+            onAbaChange={setAba}
+            onUsarConteudo={usarLeitura}
+            imagem={imagemRecebida}
+          />
         </PanelBoundary>
       ) : null}
       {history.Panel ? (

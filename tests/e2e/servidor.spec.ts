@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import sharp from "sharp"
 
 test("cabeçalhos de segurança em todas as respostas", async ({ request }) => {
   for (const caminho of ["/", "/app", "/nao-existe", "/manifest.webmanifest"]) {
@@ -42,4 +43,34 @@ test("o link de loja leva cada celular para a sua loja", async ({ playwright, ba
     expect(resposta.headers().location).toBe(destino)
     await contexto.dispose()
   }
+})
+
+test("o manifesto só aponta para o que existe, com o tamanho certo", async ({ request }) => {
+  const manifesto = await (await request.get("/manifest.webmanifest")).json()
+  for (const { src, sizes, type } of [...manifesto.icons, ...manifesto.screenshots]) {
+    const resposta = await request.get(src)
+    expect(resposta.headers()["content-type"], src).toBe(type)
+    const { width, height } = await sharp(await resposta.body()).metadata()
+    expect(`${width}x${height}`, src).toBe(sizes)
+  }
+  for (const { url } of manifesto.shortcuts) {
+    expect((await request.get(url)).status(), url).toBe(200)
+  }
+  const envio = await request.post(manifesto.share_target.action, { maxRedirects: 0, multipart: { texto: "oi" } })
+  expect(envio.status()).toBe(303)
+  expect(new URL(envio.headers().location ?? "").pathname).toBe("/")
+})
+
+test("a cópia para usar sem internet lista os arquivos da página", async ({ request }) => {
+  const resposta = await request.get("/sw.js")
+  const codigo = await resposta.text()
+  const pagina = await (await request.get("/")).text()
+  expect(resposta.headers()["cache-control"]).toContain("max-age=0")
+  const usados = new Set(pagina.match(/\/_next\/static\/[\w./~-]+\.(?:js|css|woff2)/g))
+  expect(usados.size).toBeGreaterThan(5)
+  for (const arquivo of usados) {
+    expect(codigo, arquivo).toContain(`"${arquivo}"`)
+  }
+  expect(codigo).toMatch(/zxing_reader\.[\w-]+\.wasm"/)
+  expect(codigo).not.toMatch(/\.(?:ts|map)"/)
 })

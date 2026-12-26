@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState, type DragEvent } from "react"
+import { useCallback, useEffect, useEffectEvent, useState, type DragEvent } from "react"
 import { Camera, FileImage } from "lucide-react"
 import { useLanguage } from "@/components/language-provider"
 import { CameraPanel } from "@/components/scanner/camera-panel"
@@ -24,6 +24,7 @@ interface DialogScannerProps {
   aba: ScannerTab
   onAbaChange: (aba: ScannerTab) => void
   onUsarConteudo: (texto: string) => void
+  imagem: File | null
 }
 
 interface ScannerBodyProps extends DialogScannerProps {
@@ -45,6 +46,7 @@ function ScannerBody({
   aba,
   onAbaChange,
   onUsarConteudo,
+  imagem,
   camera,
   onCameraChange,
   soundOn,
@@ -82,6 +84,14 @@ function ScannerBody({
     },
     [onAbaChange, prepare, readFile],
   )
+
+  const receiveShared = useEffectEvent(receiveFile)
+
+  useEffect(() => {
+    if (imagem) {
+      receiveShared(imagem)
+    }
+  }, [imagem])
 
   useEffect(() => {
     if (!aberto) {
