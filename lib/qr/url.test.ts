@@ -85,6 +85,14 @@ describe("o que é link e o que é texto", () => {
     expect(mayBeWebAddress("www.exemplo,com.br")).toBe(true)
   })
 
+  it("frase que começa com um link continua texto, mesmo com pontuação depois dele", () => {
+    for (const text of ["https://exemplo.com, nosso site novo", "https://exemplo.com; veja", "https://exemplo.com! Visite hoje", "https://exemplo.com, https://outro.exemplo.com", "https://exemplo.com... em breve"]) {
+      expect(isBrokenHttpText(text), text).toBe(false)
+      expect(toLinkUrl(text), text).toBeNull()
+    }
+    expect(isBrokenHttpText("https://meu, site.com")).toBe(true)
+  })
+
   it("reconhece endereço quebrado", () => {
     expect(isBrokenHttpText("https://")).toBe(true)
     expect(isBrokenHttpText("https://meu site.com")).toBe(true)

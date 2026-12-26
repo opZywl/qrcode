@@ -43,7 +43,7 @@ const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0
 const EMAIL_MAX = 77
 const CPF_MASK_RE = /^\d{3}\.\d{3}\.\d{3}-\d{2}$/
 const PHONE_MASK_RE = /[()]|^\d{2}[\s.-]+\d{5}[\s.-]?\d{4}$/
-const AMOUNT_RES = [/^(\d+)(?:[.,](\d{1,2}))?$/, /^(\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/, /^(\d{1,3}(?:,\d{3})+)\.(\d{1,2})$/]
+const AMOUNT_RES = [/^(\d+)(?:[.,](\d{1,2}))?$/, /^([1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{1,2}))?$/, /^([1-9]\d{0,2}(?:,\d{3})+)\.(\d{1,2})$/]
 const AMOUNT_LIMIT = 1e10
 const SHORTEST_KEY = 11
 const ACCOUNT_MAX = 99
@@ -198,7 +198,8 @@ export function readPixKey(raw: string, choice: PixTipoChave = "auto"): PixKeyRe
     return { ok: false, error: "pixKeyAmbiguous" }
   }
 
-  const key = phone && !CPF_MASK_RE.test(value) ? phone : (cpf ?? readCnpj(value) ?? readEvp(value))
+  const mobile = CPF_MASK_RE.test(value) ? null : phone
+  const key = readCnpj(value) ?? mobile ?? cpf ?? readEvp(value)
   return key ? { ok: true, key } : { ok: false, error: "pixKeyInvalid" }
 }
 

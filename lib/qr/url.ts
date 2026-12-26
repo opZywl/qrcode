@@ -3,6 +3,7 @@ const REPEATED_SCHEME_RE = /^(?:https?:\/\/)+(?=https?:?\/\/)/i
 const WRITTEN_SCHEME_RE = /^(https?)(?::[\\/]*|[\\/]{2,})(?=[^\\/\s])/i
 const HOST_RE = /^(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?|\[[0-9a-f:.]+\])$/i
 const IPV4_RE = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(:\d{1,5})?([/?#]\S*)?$/
+const SENTENCE_END_RE = /[.,;:!?)"'”’»…]+$/
 const LOCALHOST_RE = /^localhost(:\d{1,5})?([/?#]\S*)?$/i
 const LABEL = "[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?"
 const DOMAIN_RE = new RegExp(`^((?:${LABEL}\\.)+)(\\p{L}[\\p{L}\\p{M}\\p{N}-]{1,62})(:\\d{1,5})?([/?#]\\S*)?$`, "u")
@@ -132,10 +133,11 @@ export function isBrokenHttpText(value: string): boolean {
   if (!HTTP_SCHEME_RE.test(value)) {
     return false
   }
-  const [address] = value.split(/\s/, 1)
+  const [start] = value.split(/\s/, 1)
+  const hasMoreText = start !== value
   try {
-    const { hostname } = new URL(address)
-    return !HOST_RE.test(hostname) || (address !== value && !hostname.includes(".") && hostname !== "localhost")
+    const { hostname } = new URL(hasMoreText ? start.replace(SENTENCE_END_RE, "") : start)
+    return !HOST_RE.test(hostname) || (hasMoreText && !hostname.includes(".") && hostname !== "localhost")
   } catch {
     return true
   }

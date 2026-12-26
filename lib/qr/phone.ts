@@ -17,7 +17,7 @@ const PLUS_AT_START_RE = /^[\s(]*\+/
 const ALLOWED_RE = /^[\d\s()+.*#-]+$/
 const NORTH_AMERICAN_RE = /^1[2-9]\d{9}$/
 const SPANISH_RE = /^34[5-9]\d{8}$/
-const CARRIER_RE = /^0\d{2}(\d{10,11})$/
+const CARRIER_RE = /^0[\s.-]*\d{2}[\s.()-]+(\d{2}[\s.()-]+(?:9[\s.-]*)?\d{4}[\s.-]*\d{4})$/
 const SHORT_RE = /^\d{3,9}$/
 const SERVICE_RE = /^0[3589]00\d{6,7}$/
 
@@ -90,8 +90,12 @@ function completeNumber(digits: string, language: AppLanguage): string | null {
     const isNorthAmerican = NORTH_AMERICAN_RE.test(digits) && !isBrazilianNumber(digits)
     return isNorthAmerican || isBrazilianNumber(afterCountry) ? `+${digits}` : null
   }
-  const national = [digits.replace(/^0/, ""), CARRIER_RE.exec(digits)?.[1] ?? "", afterCountry].find(isBrazilianNumber)
+  const national = [digits.replace(/^0/, ""), afterCountry].find(isBrazilianNumber)
   return national ? `+55${national}` : null
+}
+
+function toNumber(text: string, language: AppLanguage): string {
+  return normalizePhone((language === "pt" && CARRIER_RE.exec(text)?.[1]) || text)
 }
 
 function readComplete(number: string, language: AppLanguage): PhoneReading | null {
@@ -132,7 +136,7 @@ export function readPhone(raw: string, language: AppLanguage = "pt"): PhoneReadi
     return code.length <= 40 && !text.includes("+") ? success(code) : failure("invalid")
   }
 
-  const number = normalizePhone(text)
+  const number = toNumber(text, language)
   const dialsAsTyped = SHORT_RE.test(number) || SERVICE_RE.test(number)
   return readComplete(number, language) ?? (dialsAsTyped ? success(number) : failure("invalid"))
 }
@@ -147,7 +151,7 @@ export function readWhatsApp(raw: string, language: AppLanguage = "pt"): PhoneRe
     return failure("invalid")
   }
 
-  const number = normalizePhone(text)
+  const number = toNumber(text, language)
   const complete = readComplete(number, language)
   if (complete || language !== "pt") {
     return complete ?? failure("invalid")

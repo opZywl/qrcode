@@ -114,7 +114,7 @@ describe("validação de documentos e valor", () => {
     expect(parsePixAmount("1,234.56")).toBe("1234.56")
     expect(parsePixAmount("1.234")).toBe("1234.00")
     expect(parsePixAmount("1.234.567,8")).toBe("1234567.80")
-    for (const amount of ["1,234", "10.5,0", "1.50,00", "1.2345,00", "12.34.56", "1.234.56", "9".repeat(11), `1${"0".repeat(21)}`]) {
+    for (const amount of ["0.500", "0.001.000", "0,500.10", "1,234", "10.5,0", "1.50,00", "1.2345,00", "12.34.56", "1.234.56", "9".repeat(11), `1${"0".repeat(21)}`]) {
       expect(parsePixAmount(amount), amount).toBeNull()
     }
     expect(parsePixAmount("abc")).toBeNull()
@@ -143,6 +143,13 @@ describe("tipo da chave", () => {
       expect(readPixKey(key, "phone")).toEqual({ ok: false, error: "pixPhoneInvalid" })
     }
     expect(detectPixKey("5511988887777")).toEqual({ type: "phone", value: "+5511988887777" })
+  })
+
+  it("CNPJ que começa com 0 continua CNPJ, com ou sem pontuação", () => {
+    for (const key of ["02311987000190", "02 311 987 0001 90", "02.311.987/0001-90"]) {
+      expect(detectPixKey(key), key).toEqual({ type: "cnpj", value: "02311987000190" })
+      expect(readPixKey(key, "phone"), key).toEqual({ ok: false, error: "pixPhoneInvalid" })
+    }
   })
 
   it("respeita a escolha da pessoa", () => {

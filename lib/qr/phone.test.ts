@@ -52,9 +52,23 @@ describe("readPhone", () => {
     }
   })
 
-  it("tira o código da operadora e mantém os números de serviço", () => {
-    expect(value(readPhone("0 15 11 98888-7777"))).toBe("+5511988887777")
+  it("tira o código da operadora quando ele vem separado", () => {
+    for (const raw of ["0 15 11 98888-7777", "015 (11) 98888-7777", "0-15-11-98888-7777", "0 15 11 9 8888 7777"]) {
+      expect(value(readPhone(raw)), raw).toBe("+5511988887777")
+      expect(value(readWhatsApp(raw)), raw).toBe("+5511988887777")
+    }
     expect(value(readPhone("0 41 21 3333-4444"))).toBe("+552133334444")
+    expect(value(readPhone("0 15 91 98888-7777"))).toBe("+5591988887777")
+  })
+
+  it("com 0 na frente e dígito a mais, não vira o número de outra pessoa", () => {
+    for (const raw of ["(011) 98333-44445", "(011) 9833344445", "0119833344445", "011 98333-44445", "0 11 3333-4444 55", "0179328805757", "02311987000190"]) {
+      expect(value(readPhone(raw)), raw).toBe("invalid")
+      expect(value(readWhatsApp(raw)), raw).toBe("invalid")
+    }
+  })
+
+  it("mantém os números de serviço", () => {
     expect(value(readPhone("0800 123 456"))).toBe("0800123456")
     expect(value(readPhone("0300 123 4567"))).toBe("03001234567")
     expect(value(readPhone("4004-1234"))).toBe("40041234")
