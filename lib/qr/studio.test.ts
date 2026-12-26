@@ -23,6 +23,9 @@ import { DEFAULT_APPEARANCE, DEFAULT_CONTENT, type EntradaQRCode, type QrContent
 
 const visual = visualFrom(DEFAULT_APPEARANCE)
 const verde = visualFrom({ ...DEFAULT_APPEARANCE, corFrente: "#006600" })
+const LOGO = "data:image/png;base64,bG9nbw=="
+const comLogo = visualFrom({ ...DEFAULT_APPEARANCE, habilitarCustomizacaoLogo: true, logoDataUri: LOGO })
+const NENHUMA: ReadonlySet<string> = new Set()
 
 function clock() {
   let next = 0
@@ -77,23 +80,33 @@ describe("gerar e guardar", () => {
 
 describe("mudar o visual depois de gerar", () => {
   it("guarda no mesmo registro", () => {
-    const result = syncLook([entry("a")], "a", verde, clock())
+    const result = syncLook([entry("a")], "a", verde, NENHUMA, clock())
     expect(result.id).toBe("a")
     expect(result.historico[0].corFrente).toBe("#006600")
   })
 
   it("faz uma cópia quando o registro é favorito", () => {
     const favorito = entry("a", { favorite: true })
-    const result = syncLook([favorito], "a", verde, clock())
+    const result = syncLook([favorito], "a", verde, NENHUMA, clock())
     expect(result.id).toBe("novo-1")
     expect(result.historico[1]).toBe(favorito)
     expect(result.historico[0]).toMatchObject({ corFrente: "#006600", favorite: false })
   })
 
+  it("o logo que não tinha cabido entra no próprio favorito, sem criar outro item", () => {
+    const favorito = entry("a", { favorite: true })
+    expect(syncLook([favorito], "a", comLogo, new Set([LOGO]), clock())).toEqual({
+      id: "a",
+      historico: [{ ...favorito, ...comLogo }],
+    })
+    expect(syncLook([favorito], "a", comLogo, NENHUMA, clock()).historico).toHaveLength(2)
+    expect(syncLook([favorito], "a", { ...comLogo, corFrente: "#006600" }, new Set([LOGO]), clock()).historico).toHaveLength(2)
+  })
+
   it("não mexe quando nada mudou ou o registro foi apagado", () => {
     const historico = [entry("a")]
-    expect(syncLook(historico, "a", visual, clock()).historico).toBe(historico)
-    expect(syncLook(historico, "sumiu", verde, clock()).historico).toBe(historico)
+    expect(syncLook(historico, "a", visual, NENHUMA, clock()).historico).toBe(historico)
+    expect(syncLook(historico, "sumiu", verde, NENHUMA, clock()).historico).toBe(historico)
   })
 
   it("lê do registro o mesmo visual que foi guardado", () => {
@@ -138,6 +151,36 @@ describe("anotações escritas depois de gerar", () => {
     const registro = reuniao({ zoomTitulo: "Aula de violao", inputOriginal: "Aula de violao", favorite: true })
     expect(escreve(registro, { zoomTitulo: "Aula de violão" }, true).historico[1]).toMatchObject({ zoomTitulo: "Aula de violão", inputOriginal: "Aula de violão", favorite: true })
     expect(escreve(registro, { zoomTitulo: "" }, true).historico[1]).toMatchObject({ zoomTitulo: "", inputOriginal: "https://zoom.us/j/1" })
+  })
+
+  it("trocar a plataforma não impede de guardar o título que estava vazio", () => {
+    const registro = reuniao({ zoomTipo: "zoom" })
+    const campos = { zoomTipo: "meet", zoomTitulo: "Reunião de janeiro" } as const
+    const { historico, escritas } = escreve(registro, campos)
+    expect(escritas).toEqual({ zoomTitulo: "Reunião de janeiro" })
+    expect(historico[1]).toMatchObject({ zoomTipo: "zoom", inputOriginal: "Reunião de janeiro" })
+    expect(replacesNotes(historico, gerado(registro), { ...contentFromEntry(registro), ...campos })).toBe(true)
+    expect(escreve(registro, campos, true).historico[1]).toMatchObject(campos)
+  })
+
+  it("oferece guardar o acento do Pix, que não muda o código", () => {
+    const registro = entry("a", { tipoConteudo: "pix", pixChave: "contato@lucas-lima.dev", pixNome: "Joao", pixCidade: "Belem" })
+    const conteudo = { ...contentFromEntry(registro), pixNome: "João", pixCidade: "Belém" }
+    expect(replacesNotes([registro], gerado(registro), conteudo)).toBe(true)
+    expect(escreve(registro, { pixNome: "João" }).escritas).toEqual({})
+    expect(escreve(registro, { pixNome: "João" }, true).historico[1].pixNome).toBe("João")
+    expect(replacesNotes([registro], gerado(registro), { ...conteudo, pixNome: "Joao ", pixCidade: "Belem", pixTipoChave: "email" })).toBe(false)
+  })
+
+  it("o texto guardado no meio da digitação continua sendo completado", () => {
+    const registro = reuniao()
+    const metade = { ...registro, zoomTitulo: "Reuni" }
+    const digitando = { ...gerado(metade), rascunho: { zoomTitulo: "Reuni" } }
+    const inteiro = { ...contentFromEntry(metade), zoomTitulo: "Reunião de janeiro" }
+    expect(replacesNotes([metade], digitando, inteiro)).toBe(false)
+    expect(saveNotes([metade], digitando, inteiro, titulo, false).historico[0].zoomTitulo).toBe("Reunião de janeiro")
+    expect(replacesNotes([{ ...metade, zoomTitulo: "Outra aba" }], digitando, inteiro)).toBe(true)
+    expect(replacesNotes([metade], gerado(metade), inteiro)).toBe(true)
   })
 
   it("não devolve o texto antigo por cima do que outra aba guardou", () => {

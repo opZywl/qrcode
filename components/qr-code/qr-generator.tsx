@@ -64,10 +64,10 @@ function ActionButton({ icon: Icon, label, onOpen, onPrepare }: ActionButtonProp
 
 export function QrGenerator({ siteUrl }: { siteUrl: string }) {
   const { t, localeTag } = useLanguage()
-  const studio = useQrStudio(siteUrl)
+  const history = useLazyPanel(loadHistory)
+  const studio = useQrStudio(siteUrl, history.aberto)
   useIdleParts(IDLE_PARTS, ESSENTIAL_PARTS)
   const scanner = useLazyPanel(loadScanner)
-  const history = useLazyPanel(loadHistory)
   const settings = useLazyPanel(loadSettings)
   const about = useLazyPanel(loadAbout)
   const reset = useLazyPanel(loadReset)

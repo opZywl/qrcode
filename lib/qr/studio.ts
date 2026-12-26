@@ -1,3 +1,4 @@
+import { withoutImages } from "./library"
 import { sameVisual, type VisualFields } from "./look"
 import { strongestLevel } from "./matrix"
 import { buildQrPayload, type PayloadOptions } from "./payload"
@@ -17,6 +18,7 @@ export interface GeneratedCode {
   tipo: TipoConteudoQR
   valor: string
   conteudo: Partial<QrContentFields>
+  rascunho?: Partial<QrContentFields>
   visual: VisualFields
   vez: number
 }
@@ -46,18 +48,19 @@ export interface Clock {
   novoId: () => string
 }
 
-const NOTE_FIELDS: readonly (keyof QrContentFields)[] = [
+const TEXT_NOTES: readonly (keyof QrContentFields)[] = [
   "whatsappGroupMensagem",
   "appstoreNome",
-  "spotifyTipo",
   "spotifyTitulo",
   "spotifyArtista",
-  "zoomTipo",
   "zoomId",
   "zoomSenha",
   "zoomTitulo",
 ]
-const NOT_ENCODED: readonly (keyof QrContentFields)[] = [...NOTE_FIELDS, "pixTipoChave"]
+const CHOICE_NOTES: readonly (keyof QrContentFields)[] = ["spotifyTipo", "zoomTipo"]
+const SIMPLIFIED_IN_CODE: readonly (keyof QrContentFields)[] = ["pixNome", "pixCidade", "pixDescricao"]
+const NOT_ENCODED: readonly (keyof QrContentFields)[] = [...TEXT_NOTES, ...CHOICE_NOTES, "pixTipoChave"]
+const EDITABLE_AFTER: readonly (keyof QrContentFields)[] = [...TEXT_NOTES, ...CHOICE_NOTES, ...SIMPLIFIED_IN_CODE]
 
 const TWINS: Partial<Record<TipoConteudoQR, TipoConteudoQR>> = {
   whatsapp: "whatsappGroup",
@@ -156,29 +159,36 @@ export function syncLook(
   historico: readonly EntradaQRCode[],
   id: string,
   visual: VisualFields,
+  semEspaco: ReadonlySet<string>,
   { agora, novoId }: Clock,
 ): { historico: readonly EntradaQRCode[]; id: string } {
   const entry = historico.find((item) => item.id === id)
   if (!entry || sameVisual(visualFromEntry(entry), visual)) {
     return { historico, id }
   }
-  if (!entry.favorite) {
+  if (!entry.favorite || sameVisual(visualFromEntry(entry), withoutImages(visual, semEspaco))) {
     return { id, historico: historico.map((item) => (item === entry ? { ...entry, ...visual } : item)) }
   }
   const copy: EntradaQRCode = { ...entry, ...visual, id: novoId(), favorite: false, timestamp: agora }
   return { id: copy.id, historico: trimHistory([copy, ...historico]) }
 }
 
-function changedNotes(gerado: GeneratedCode, saved: QrContentFields, conteudo: QrContentFields): (keyof QrContentFields)[] {
-  return CONTENT_FIELDS_BY_TYPE[gerado.tipo].filter(
-    (field) => NOTE_FIELDS.includes(field) && gerado.conteudo[field] !== conteudo[field] && saved[field] !== conteudo[field],
+function sameText(a: unknown, b: unknown): boolean {
+  return typeof a === "string" && typeof b === "string" ? a.trim() === b.trim() : a === b
+}
+
+function changedNotes(gerado: GeneratedCode, saved: QrContentFields, conteudo: QrContentFields) {
+  const changed = CONTENT_FIELDS_BY_TYPE[gerado.tipo].filter(
+    (field) => EDITABLE_AFTER.includes(field) && !sameText(gerado.conteudo[field], conteudo[field]) && !sameText(saved[field], conteudo[field]),
   )
+  const fillsIn = (field: keyof QrContentFields) =>
+    TEXT_NOTES.includes(field) && (sameText(saved[field], "") || saved[field] === gerado.rascunho?.[field])
+  return { filled: changed.filter(fillsIn), replaced: changed.filter((field) => !fillsIn(field)) }
 }
 
 export function replacesNotes(historico: readonly EntradaQRCode[], gerado: GeneratedCode, conteudo: QrContentFields): boolean {
   const entry = historico.find((item) => item.id === gerado.id)
-  const saved = entry && contentFromEntry(entry)
-  return !!saved && changedNotes(gerado, saved, conteudo).some((field) => saved[field] !== "")
+  return !!entry && changedNotes(gerado, contentFromEntry(entry), conteudo).replaced.length > 0
 }
 
 export function saveNotes(
@@ -193,8 +203,10 @@ export function saveNotes(
     return { historico, escritas: {} }
   }
   const saved = contentFromEntry(entry)
-  const fields = changedNotes(gerado, saved, conteudo)
-  if (fields.length === 0 || (!replace && fields.some((field) => saved[field] !== ""))) {
+  const { filled, replaced } = changedNotes(gerado, saved, conteudo)
+  const nextCode = replaced.some((field) => TEXT_NOTES.includes(field))
+  const fields = replace ? [...filled, ...replaced] : nextCode ? [] : filled
+  if (fields.length === 0) {
     return { historico, escritas: {} }
   }
   const escritas: Partial<QrContentFields> = Object.fromEntries(fields.map((field) => [field, conteudo[field]]))

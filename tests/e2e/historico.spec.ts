@@ -162,19 +162,25 @@ async function ruido(lado: number): Promise<Buffer> {
     .toBuffer()
 }
 
-test("logo que não coube é guardado quando a pessoa abre espaço", async ({ gerador, page }) => {
+const comLogo = async (page: Page) => (await guardados(page)).map(({ logoRef }) => !!logoRef)
+
+async function geraSemEspacoParaOLogo(gerador: Gerador, page: Page) {
   const imagens: Record<string, string> = {}
-  const favoritos = await Promise.all(
-    [0, 1, 2, 3].map(async (numero) => {
-      imagens[`logo-${numero}`] = `data:image/png;base64,${(await ruido(560 - numero)).toString("base64")}`
-      return { id: `f${numero}`, tipoConteudo: "url", inputOriginal: `favorito ${numero}`, inputUrl: `favorito ${numero}`, valorQR: `favorito ${numero}`, favorite: true, habilitarCustomizacaoLogo: true, logoRef: `logo-${numero}`, timestamp: 1_790_000_000_000 - numero }
-    }),
-  )
+  const itemCom = async (nome: string, lado: number, favorite: boolean, ordem: number) => {
+    imagens[`logo ${nome}`] = `data:image/png;base64,${(await ruido(lado)).toString("base64")}`
+    return { id: nome, tipoConteudo: "url", inputOriginal: nome, inputUrl: nome, valorQR: nome, favorite, habilitarCustomizacaoLogo: true, logoRef: `logo ${nome}`, timestamp: 1_790_000_000_000 - ordem }
+  }
+  const itensGuardados = await Promise.all([
+    ...[0, 1, 2, 3].map((numero) => itemCom(`favorito ${numero}`, 560 - numero, true, numero)),
+    ...[0, 1].map((numero) => itemCom(`comum ${numero}`, 60 + numero, false, 10 + numero)),
+  ])
+  const modelo = { id: "azul", name: "Modelo azul", corFrente: "#0000aa", corFundo: "#ffffff", createdAt: 1, updatedAt: 1 }
   await page.evaluate(
     (dados) => dados.forEach(([chave, valor]) => localStorage.setItem(chave, valor)),
     [
       [STORAGE_KEYS.images, JSON.stringify(imagens)],
-      [STORAGE_KEYS.history, JSON.stringify(favoritos)],
+      [STORAGE_KEYS.history, JSON.stringify(itensGuardados)],
+      [STORAGE_KEYS.templates, JSON.stringify([modelo])],
     ],
   )
   await page.reload()
@@ -185,13 +191,83 @@ test("logo que não coube é guardado quando a pessoa abre espaço", async ({ ge
   await expect(gerador.botao("Tirar o logo")).toBeVisible()
   await gerador.gerar()
   await expect(gerador.aviso("Este item foi guardado sem o logo ou a foto.")).toBeVisible()
-  expect((await guardados(page)).map(({ logoRef }) => !!logoRef)).toEqual([false, true, true, true, true])
+  expect(await comLogo(page)).toEqual([false, true, true, true, true, true, true])
+}
 
-  const janela = await gerador.janela("Histórico")
+test("logo que não coube é guardado quando a pessoa abre espaço", async ({ gerador, page }) => {
+  await geraSemEspacoParaOLogo(gerador, page)
+  const antes = await guardados(page)
+  let janela = await gerador.janela("Histórico")
+  await gerador.botao(/^Apagar favorito 0/).click()
+  await expect(itens(janela)).toHaveCount(6)
+  await page.waitForTimeout(1_500)
+  await gerador.botao("Desfazer").click()
+  await expect(itens(janela)).toHaveCount(7)
+  expect(await guardados(page)).toEqual(antes)
+  await page.keyboard.press("Escape")
+
+  janela = await gerador.janela("Histórico")
   await gerador.botao(/^Apagar favorito 0/).click()
   await gerador.botao(/^Apagar favorito 1/).click()
-  await expect(itens(janela)).toHaveCount(3)
-  await expect.poll(async () => (await guardados(page)).map(({ logoRef }) => !!logoRef)).toEqual([true, true, true])
+  await expect(itens(janela)).toHaveCount(5)
+  await page.keyboard.press("Escape")
+  await expect.poll(() => comLogo(page)).toEqual([true, true, true, true, true])
+})
+
+test("logo que não coube entra no próprio favorito, e só depois do Desfazer", async ({ gerador, page }) => {
+  await geraSemEspacoParaOLogo(gerador, page)
+  const janela = await gerador.janela("Histórico")
+  await item(janela, "código novo").getByRole("button", { name: "Favoritar", exact: true }).click()
+  await page.keyboard.press("Escape")
+  const antes = await guardados(page)
+
+  await gerador.aba("Visuais")
+  await gerador.botao("Apagar Modelo azul").click()
+  await page.waitForTimeout(1_500)
+  await gerador.botao("Desfazer").click()
+  await expect(gerador.botao("Apagar Modelo azul")).toBeVisible()
+  expect(await guardados(page)).toEqual(antes)
+
+  await gerador.janela("Histórico")
+  await gerador.botao(/^Apagar favorito 0/).click()
+  await gerador.botao(/^Apagar favorito 1/).click()
+  await page.keyboard.press("Escape")
+  await expect.poll(() => comLogo(page)).toEqual([true, true, true, true, true])
+  expect((await guardados(page)).filter(({ valorQR }) => valorQR === "código novo")).toMatchObject([{ id: antes[0].id, favorite: true }])
+})
+
+test("trocar de aplicativo no meio da digitação não perde a anotação", { tag: "@todos" }, async ({ gerador, page }) => {
+  const mostrar = (estado: "hidden" | "visible") =>
+    page.evaluate((visibilityState) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: visibilityState })
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, estado)
+  await reuniao(gerador, "", "1111111111")
+  await gerador.campo("zoomTitulo").pressSequentially("Reunião")
+  await mostrar("hidden")
+  await expect.poll(async () => (await guardados(page))[0].zoomTitulo).toBe("Reunião")
+
+  await mostrar("visible")
+  await gerador.campo("zoomTitulo").pressSequentially(" de janeiro")
+  await expect(gerador.botao("Atualizar no histórico")).toHaveCount(0)
+  await gerador.campo("zoomSenha").focus()
+  await expect.poll(async () => (await guardados(page))[0].zoomTitulo).toBe("Reunião de janeiro")
+  await gerador.campo("zoomTitulo").fill("Outra reunião")
+  await expect(gerador.botao("Atualizar no histórico")).toBeVisible()
+})
+
+test("o acento do Pix corrigido depois de gerar pode ir para o histórico", async ({ gerador, page }) => {
+  await gerador.tipo("pix")
+  await gerador.campo("pixChave").fill("contato@lucas-lima.dev")
+  await gerador.campo("pixNome").fill("Joao")
+  await gerador.campo("pixCidade").fill("Belem")
+  await gerador.gerar()
+  await gerador.campo("pixNome").fill("João")
+  await gerador.campo("pixCidade").fill("Belém")
+  await gerador.botao("Atualizar no histórico").click()
+  await expect(gerador.aviso("Histórico atualizado")).toBeVisible()
+  await expect(gerador.botao("Atualizar no histórico")).toHaveCount(0)
+  expect(await guardados(page)).toMatchObject([{ pixNome: "João", pixCidade: "Belém" }])
 })
 
 test("desfazer com os favoritos cheios não tira nenhum outro", async ({ gerador, page }) => {

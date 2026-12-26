@@ -4,12 +4,12 @@ import { fieldId, type ChangeContentField } from "@/components/qr-code/content/f
 import type { EarlyInput } from "@/hooks/use-early-input"
 import { runsAsApp } from "@/hooks/use-install-prompt"
 import { changeLibrary, useQrLibrary } from "@/hooks/use-qr-library"
-import { toast } from "@/hooks/use-toast"
+import { toast, useToast } from "@/hooks/use-toast"
 import type { TranslationValue } from "@/lib/i18n"
 import { MESSAGES } from "@/lib/messages"
 import { BACKGROUND_LIMITS, ImageReadFailure, LOGO_LIMITS, readImageFile } from "@/lib/qr/image"
 import { withoutImages, type PersistResult, type QrLibrary } from "@/lib/qr/library"
-import { appearanceFrom, sameVisual, visualFrom } from "@/lib/qr/look"
+import { appearanceFrom, sameVisual, visualFrom, type VisualFields } from "@/lib/qr/look"
 import { strongestLevel, usableLevel } from "@/lib/qr/matrix"
 import { buildQrEventPayload, type QrEventPayload } from "@/lib/qr/monitoring"
 import { QR_BYTE_CAPACITY, buildQrPayload, utf8Length } from "@/lib/qr/payload"
@@ -54,10 +54,17 @@ interface Draft {
   erro: { field: keyof QrContentFields; texto: TranslationValue } | null
 }
 
+interface WaitingImages {
+  imagens: ReadonlySet<string>
+  chances: number
+}
+
 type UploadKind = "logo" | "fundo"
 
+type NotesMoment = "campo" | "pausa" | "pedido"
+
 const SYNC_DELAY_MS = 700
-const NO_IMAGES: ReadonlySet<string> = new Set()
+const NOTHING_WAITING: WaitingImages = { imagens: new Set(), chances: 0 }
 const PHONE_QUERY = "(max-width: 767px)"
 const INITIAL_DRAFT: Draft = {
   tipo: "url",
@@ -93,12 +100,13 @@ function reportGenerated(payload: QrEventPayload) {
   } catch {}
 }
 
-export function useQrStudio(siteUrl: string) {
+export function useQrStudio(siteUrl: string, historicoAberto: boolean) {
   const { t, language } = useLanguage()
+  const { toasts } = useToast()
   const library = useQrLibrary()
   const [draft, setDraft] = useState<Draft>(INITIAL_DRAFT)
   const [enviando, setEnviando] = useState<Record<UploadKind, boolean>>({ logo: false, fundo: false })
-  const [semEspaco, setSemEspaco] = useState(NO_IMAGES)
+  const [espera, setEspera] = useState(NOTHING_WAITING)
   const falhaAvisada = useRef(false)
   const pedidos = useRef<Record<UploadKind, number>>({ logo: 0, fundo: 0 })
   const vezes = useRef(0)
@@ -111,7 +119,11 @@ export function useQrStudio(siteUrl: string) {
     const look = visualFrom(aparencia)
     return valorGerado ? { ...look, nivel: usableLevel(valorGerado, look.nivel) } : look
   }, [aparencia, valorGerado])
-  const visualPossivel = useMemo(() => withoutImages(visual, semEspaco), [semEspaco, visual])
+  const podeDesfazer = historicoAberto || toasts.some(({ open, action }) => open && action)
+  const visualPossivel = useMemo(
+    () => (espera.chances > 0 && !podeDesfazer ? visual : withoutImages(visual, espera.imagens)),
+    [espera, podeDesfazer, visual],
+  )
 
   const conteudoAdiado = useDeferredValue(conteudo)
   const vivo = useMemo(() => livePayload(tipo, conteudoAdiado, { language, siteUrl }), [conteudoAdiado, language, siteUrl, tipo])
@@ -130,7 +142,7 @@ export function useQrStudio(siteUrl: string) {
       const { status, semImagem } = gravacao
       const falhou = status === "failed"
       if (semImagem.length > 0) {
-        setSemEspaco((current) => new Set([...current, ...semImagem]))
+        setEspera((current) => ({ ...current, imagens: new Set([...current.imagens, ...semImagem]) }))
       }
       if (pedido && !falhou) {
         toast({ title: t(pedido), description: lostImages(gravacao).map(t).join(" ") || undefined })
@@ -162,66 +174,100 @@ export function useQrStudio(siteUrl: string) {
     }
   }, [draft.erro])
 
-  const guardarVisual = useCallback(() => {
-    if (!gerado || !visualPendente) {
-      return
-    }
-    const { gravacao, result: id } = changeLibrary((current) => {
-      const synced = syncLook(current.historico, gerado.id, visualPossivel, clock())
-      return {
-        library: synced.historico === current.historico ? current : { ...current, historico: synced.historico },
-        result: synced.id,
+  const abrirEspaco = useCallback((quantos: 1 | -1) => {
+    setEspera((current) => ({ ...current, chances: Math.max(0, current.chances + quantos) }))
+  }, [])
+
+  const guardarVisual = useCallback(
+    (desejado: VisualFields) => {
+      if (!gerado || estado !== "pronto" || sameVisual(gerado.visual, desejado)) {
+        return
       }
-    })
-    avisarGravacao(gravacao)
-    const guardado = withoutImages(visualPossivel, new Set(gravacao.semImagem))
-    setDraft((current) =>
-      current.gerado?.id === gerado.id ? { ...current, gerado: { ...current.gerado, id, visual: guardado } } : current,
-    )
-  }, [avisarGravacao, gerado, visualPendente, visualPossivel])
+      const { gravacao, result: id } = changeLibrary((current) => {
+        const synced = syncLook(current.historico, gerado.id, desejado, espera.imagens, clock())
+        return {
+          library: synced.historico === current.historico ? current : { ...current, historico: synced.historico },
+          result: synced.id,
+        }
+      })
+      if (desejado === visual) {
+        setEspera(NOTHING_WAITING)
+      }
+      avisarGravacao(gravacao)
+      const guardado = withoutImages(desejado, new Set(gravacao.semImagem))
+      setDraft((current) =>
+        current.gerado?.id === gerado.id ? { ...current, gerado: { ...current.gerado, id, visual: guardado } } : current,
+      )
+    },
+    [avisarGravacao, espera.imagens, estado, gerado, visual],
+  )
 
   const gravarAnotacoes = useCallback(
-    (trocar: boolean, pedido?: TranslationValue) => {
+    (momento: NotesMoment) => {
       const nomear = (campos: QrContentFields) => livePayload(tipo, campos, { language, siteUrl })
       if (!gerado || stageCode(gerado, tipo, conteudo, nomear(conteudo)?.valor ?? null, siteUrl).estado !== "pronto") {
         return
       }
       const { gravacao, result: escritas } = changeLibrary((current) => {
-        const { historico, escritas } = saveNotes(current.historico, gerado, conteudo, (campos) => nomear(campos)?.rotulo, trocar)
+        const { historico, escritas } = saveNotes(current.historico, gerado, conteudo, (campos) => nomear(campos)?.rotulo, momento === "pedido")
         return { library: historico === current.historico ? current : { ...current, historico }, result: escritas }
       })
-      if (Object.keys(escritas).length > 0) {
-        avisarGravacao(gravacao, pedido)
-        setDraft((current) =>
-          current.gerado?.id === gerado.id
-            ? { ...current, gerado: { ...current.gerado, conteudo: { ...current.gerado.conteudo, ...escritas } } }
-            : current,
-        )
+      const escreveu = Object.keys(escritas).length > 0
+      if (escreveu) {
+        avisarGravacao(gravacao, momento === "pedido" ? MESSAGES.historyUpdatedTitle : undefined)
+      }
+      if (escreveu || gerado.rascunho) {
+        setDraft((current) => {
+          if (current.gerado?.id !== gerado.id) {
+            return current
+          }
+          const { conteudo: anterior, rascunho } = current.gerado
+          return {
+            ...current,
+            gerado: {
+              ...current.gerado,
+              conteudo: { ...anterior, ...escritas },
+              rascunho: momento === "pausa" ? { ...rascunho, ...escritas } : undefined,
+            },
+          }
+        })
       }
     },
     [avisarGravacao, conteudo, gerado, language, siteUrl, tipo],
   )
 
-  const guardarAnotacoes = useCallback(() => gravarAnotacoes(false), [gravarAnotacoes])
+  const guardarAnotacoes = useCallback(() => gravarAnotacoes("campo"), [gravarAnotacoes])
 
-  const trocarAnotacoes = useCallback(() => gravarAnotacoes(true, MESSAGES.historyUpdatedTitle), [gravarAnotacoes])
+  const trocarAnotacoes = useCallback(() => gravarAnotacoes("pedido"), [gravarAnotacoes])
 
   useEffect(() => {
     if (!visualPendente) {
       return
     }
-    const timer = window.setTimeout(guardarVisual, SYNC_DELAY_MS)
+    const timer = window.setTimeout(() => guardarVisual(visualPossivel), SYNC_DELAY_MS)
     return () => window.clearTimeout(timer)
-  }, [guardarVisual, visualPendente])
+  }, [guardarVisual, visualPendente, visualPossivel])
 
   useEffect(() => {
-    const guardarTudo = () => {
-      guardarAnotacoes()
-      guardarVisual()
+    let saiu = false
+    const aoSair = () => {
+      saiu = true
+      gravarAnotacoes("pausa")
+      guardarVisual(espera.chances > 0 ? visual : visualPossivel)
     }
-    window.addEventListener("pagehide", guardarTudo)
-    return () => window.removeEventListener("pagehide", guardarTudo)
-  }, [guardarAnotacoes, guardarVisual])
+    const aoEsconder = () => {
+      if (document.visibilityState === "hidden" && !saiu) {
+        gravarAnotacoes("pausa")
+        guardarVisual(visualPossivel)
+      }
+    }
+    window.addEventListener("pagehide", aoSair)
+    document.addEventListener("visibilitychange", aoEsconder)
+    return () => {
+      window.removeEventListener("pagehide", aoSair)
+      document.removeEventListener("visibilitychange", aoEsconder)
+    }
+  }, [espera.chances, gravarAnotacoes, guardarVisual, visual, visualPossivel])
 
   const mudarConteudo = useCallback<ChangeContentField>((field, value) => {
     setDraft((current) => ({ ...current, conteudo: { ...current.conteudo, [field]: value }, erro: null }))
@@ -259,11 +305,11 @@ export function useQrStudio(siteUrl: string) {
         cancelarEnvio("fundo")
       }
       if (patch.logoDataUri || patch.imagemFundo) {
-        setSemEspaco(NO_IMAGES)
+        abrirEspaco(1)
       }
       setDraft((current) => ({ ...current, aparencia: { ...current.aparencia, ...patch } }))
     },
-    [cancelarEnvio],
+    [abrirEspaco, cancelarEnvio],
   )
 
   const gerar = useCallback(() => {
@@ -311,7 +357,7 @@ export function useQrStudio(siteUrl: string) {
     if (nivel !== aparencia.nivelCorrecaoErro) {
       toast({ title: t(MESSAGES.levelLoweredTitle), description: t(MESSAGES.levelLowered(nivel)) })
     }
-    setSemEspaco(NO_IMAGES)
+    setEspera(NOTHING_WAITING)
     avisarGravacao(gravacao)
     reportGenerated(buildQrEventPayload(entrada, language, window.matchMedia(PHONE_QUERY).matches ? "mobile" : "desktop"))
   }, [aparencia, avisarGravacao, conteudo, language, siteUrl, t, tipo])
@@ -382,6 +428,7 @@ export function useQrStudio(siteUrl: string) {
     (entrada: EntradaQRCode) => {
       const campos = pickContentFields(entrada.tipoConteudo, contentFromEntry(entrada))
       cancelarEnvios()
+      setEspera(NOTHING_WAITING)
       vezes.current += 1
       const vez = vezes.current
       const visualGuardado = visualFromEntry(entrada)
@@ -401,13 +448,13 @@ export function useQrStudio(siteUrl: string) {
   const limparHistorico = useCallback(
     (manterFavoritos: boolean) => {
       salvar((current) => ({ ...current, historico: manterFavoritos ? current.historico.filter((entry) => entry.favorite) : [] }))
-      setSemEspaco(NO_IMAGES)
+      abrirEspaco(1)
       toast({
         title: t(MESSAGES.historyClearedTitle),
         description: manterFavoritos ? t(MESSAGES.historyClearedKeepingFavorites) : undefined,
       })
     },
-    [salvar, t],
+    [abrirEspaco, salvar, t],
   )
 
   const alternarFavorito = useCallback(
@@ -444,12 +491,13 @@ export function useQrStudio(siteUrl: string) {
         result: current.historico.findIndex((entry) => entry.id === id),
       }))
       avisarGravacao(gravacao)
-      setSemEspaco(NO_IMAGES)
+      abrirEspaco(1)
       const apagado = library.historico.find((entry) => entry.id === id)
       if (!apagado || posicao < 0) {
         return null
       }
       return () => {
+        abrirEspaco(-1)
         const volta = changeLibrary((current) => {
           const { historico, semEstrela } = restoreEntry(current.historico, apagado, posicao)
           return { library: { ...current, historico }, result: semEstrela }
@@ -460,7 +508,7 @@ export function useQrStudio(siteUrl: string) {
         }
       }
     },
-    [avisarGravacao, library.historico, t],
+    [abrirEspaco, avisarGravacao, library.historico, t],
   )
 
   const mudarTiposVisiveis = useCallback(
@@ -534,13 +582,14 @@ export function useQrStudio(siteUrl: string) {
         return
       }
       salvar((current) => ({ ...current, templatesVisuais: current.templatesVisuais.filter((item) => item.id !== id) }))
-      setSemEspaco(NO_IMAGES)
+      abrirEspaco(1)
       toast({
         title: t(MESSAGES.templateRemovedTitle),
         description: modelo.name,
         action: {
           label: t(MESSAGES.undo),
           onClick: () => {
+            abrirEspaco(-1)
             const volta = changeLibrary((current) => {
               const cheio = current.templatesVisuais.length >= TEMPLATE_LIMIT
               return {
@@ -556,7 +605,7 @@ export function useQrStudio(siteUrl: string) {
         },
       })
     },
-    [avisarGravacao, library.templatesVisuais, salvar, t],
+    [abrirEspaco, avisarGravacao, library.templatesVisuais, salvar, t],
   )
 
   const enviarImagem = useCallback(
