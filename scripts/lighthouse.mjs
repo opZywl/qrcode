@@ -17,9 +17,12 @@ const PROFILES = [
 
 const median = (values) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
 
-async function measure(flags, output) {
+async function measure(flags, output, attempts = 2) {
   const command = `npx --yes ${LIGHTHOUSE} "${site}" ${flags} --quiet --output=json --output-path=${output} --chrome-flags=--headless=new`
   const [code] = await once(spawn(command, { cwd: folder, stdio: "inherit", shell: true }), "close")
+  if (code && attempts > 1) {
+    return measure(flags, output, attempts - 1)
+  }
   if (code) {
     throw new Error(`Lighthouse stopped with code ${code}`)
   }
