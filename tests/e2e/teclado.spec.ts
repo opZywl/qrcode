@@ -49,3 +49,17 @@ test("limpar, resetar e começar de novo nunca perdem o foco", async ({ gerador,
   await gerador.botao("Começar de novo").click()
   await confirma()
 })
+
+for (const tecla of ["Enter", "ArrowDown"]) {
+  test(`o menu de idioma abre com ${tecla} já na primeira vez, com o foco no idioma`, async ({ gerador }) => {
+    const { page } = gerador
+    const botao = page.getByRole("button", { name: "PT, idioma português" })
+    await botao.focus()
+    await page.keyboard.press(tecla)
+    await expect(page.getByRole("menuitemradio", { name: "Português" })).toBeFocused()
+    await page.keyboard.press("ArrowDown")
+    await expect(page.getByRole("menuitemradio", { name: "English" })).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(botao).toBeFocused()
+  })
+}

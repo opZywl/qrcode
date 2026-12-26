@@ -16,13 +16,14 @@ export function useEarlyInput(formRef: RefObject<HTMLFormElement | null>, onEarl
     const marcado = document.querySelector<HTMLInputElement>('input[name="tipo"]:checked')?.value
     adopt({ texto, tipo: CONTENT_TYPES.find((tipo) => tipo === marcado) })
 
-    const pedido = "gerar" in dataset
-    delete dataset.gerar
     dataset.pronto = ""
-    if (!pedido) {
+    if (!("gerar" in dataset)) {
       return
     }
-    const frame = requestAnimationFrame(() => formRef.current?.requestSubmit())
+    const frame = requestAnimationFrame(() => {
+      delete dataset.gerar
+      formRef.current?.requestSubmit()
+    })
     return () => cancelAnimationFrame(frame)
   }, [formRef])
 }

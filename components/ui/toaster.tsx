@@ -9,13 +9,13 @@ export const toasterPart = createPart(() => import("./toaster-view").then((modul
 export function Toaster() {
   const View = usePart(toasterPart)
   const { toasts } = useToast()
-  const temAviso = toasts.length > 0
+  const ultimo = toasts[0]?.id
 
   useEffect(() => {
-    if (temAviso) {
+    if (ultimo) {
       toasterPart.prepare().catch(() => undefined)
     }
-  }, [temAviso])
+  }, [ultimo])
 
   return View ? createElement(View) : null
 }

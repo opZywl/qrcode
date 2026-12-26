@@ -6,23 +6,61 @@ test("campo vazio avisa e recebe o foco", async ({ gerador, page }) => {
   await expect(gerador.campo("inputUrl")).toBeFocused()
 })
 
-test("o que foi feito antes de a página terminar de carregar não se perde", { tag: "@todos" }, async ({ page }) => {
-  let soltar = () => {}
-  const espera = new Promise<void>((resolve) => {
-    soltar = resolve
+const ENVIOS: { como: string; enviar: (gerador: Gerador) => Promise<void> }[] = [
+  { como: "o botão", enviar: ({ page }) => page.locator('button[type="submit"]:visible').first().click() },
+  { como: "Enter", enviar: (gerador) => gerador.campo("inputUrl").press("Enter") },
+]
+
+for (const { como, enviar } of ENVIOS) {
+  test(`gerar com ${como} antes de a página terminar de carregar não se perde`, { tag: "@todos" }, async ({ page }) => {
+    let soltar = () => {}
+    const espera = new Promise<void>((resolve) => {
+      soltar = resolve
+    })
+    await page.route("**/_next/static/chunks/*.js", async (route) => {
+      await espera
+      await route.continue()
+    })
+    const gerador = new Gerador(page)
+    await page.goto("/", { waitUntil: "commit" })
+    await gerador.campo("inputUrl").fill("https://lucas-lima.xyz/cedo")
+    await enviar(gerador)
+    soltar()
+    await expect(page.getByRole("img", { name: "QR Code gerado" }).first()).toBeVisible()
+    await expect(gerador.campo("inputUrl")).toHaveValue("https://lucas-lima.xyz/cedo")
+    await page.unrouteAll({ behavior: "ignoreErrors" })
   })
-  await page.route("**/_next/static/chunks/*.js", async (route) => {
-    await espera
-    await route.continue()
+}
+
+test.describe("com a internet caída", () => {
+  test.use({ erroEsperado: /Failed to load resource/ })
+
+  test("o aviso aparece mesmo com a economia de dados ligada", async ({ gerador, page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true } }))
+    await gerador.abrir()
+    await expect(page.getByRole("region", { name: /Notifications|Aviso/ })).toBeAttached()
+    await page.route("**/_next/static/chunks/*.js", (route) => route.abort())
+    await gerador.botao("Histórico").click()
+    await expect(gerador.aviso("Não deu para abrir")).toBeVisible()
   })
-  const gerador = new Gerador(page)
-  await page.goto("/", { waitUntil: "commit" })
-  await gerador.campo("inputUrl").fill("https://lucas-lima.xyz/cedo")
-  await page.locator('button[type="submit"]:visible').first().click()
-  soltar()
-  await expect(page.getByRole("img", { name: "QR Code gerado" }).first()).toBeVisible()
-  await expect(gerador.campo("inputUrl")).toHaveValue("https://lucas-lima.xyz/cedo")
-  await page.unrouteAll({ behavior: "ignoreErrors" })
+
+  test("depois que ela volta, os avisos voltam", async ({ gerador, page }) => {
+    let caiu = true
+    let ultimaFalha = Infinity
+    page.on("requestfailed", () => {
+      ultimaFalha = Date.now()
+    })
+    await page.addInitScript(() => Object.assign(window, { requestIdleCallback: () => 0 }))
+    await gerador.abrir()
+    await page.route("**/_next/static/chunks/*.js", (route) => (caiu ? route.abort() : route.continue()))
+    await gerador.botao("Histórico").click()
+    await expect.poll(() => Date.now() - ultimaFalha).toBeGreaterThan(500)
+    caiu = false
+    await gerador.campo("inputUrl").fill("https://lucas-lima.xyz")
+    await gerador.gerar()
+    await gerador.botao("Copiar").click()
+    await expect(gerador.aviso("Imagem copiada")).toBeVisible()
+  })
 })
 
 test("mostra a prévia enquanto digita e o resultado com Enter", { tag: "@todos" }, async ({ gerador, page }) => {

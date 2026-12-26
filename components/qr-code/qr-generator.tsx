@@ -28,7 +28,8 @@ import { cn } from "@/lib/utils"
 
 const FORM_ID = "gerador"
 const SINGLE_COLUMN = "(max-width: 1023px)"
-const IDLE_PARTS = [otherFieldsPart, toasterPart, styleTabsPart, languageMenuPart]
+const ESSENTIAL_PARTS = [toasterPart]
+const IDLE_PARTS = [...ESSENTIAL_PARTS, otherFieldsPart, styleTabsPart, languageMenuPart]
 
 const loadScanner = () => import("@/components/dialog/dialog-scanner").then((module) => module.DialogScanner)
 const loadHistory = () => import("@/components/qr-code/history-panel").then((module) => module.HistoryPanel)
@@ -61,7 +62,7 @@ function ActionButton({ icon: Icon, label, onOpen, onPrepare }: ActionButtonProp
 export function QrGenerator({ siteUrl }: { siteUrl: string }) {
   const { t, localeTag } = useLanguage()
   const studio = useQrStudio(siteUrl)
-  useIdleParts(IDLE_PARTS)
+  useIdleParts(IDLE_PARTS, ESSENTIAL_PARTS)
   const scanner = useLazyPanel(loadScanner)
   const history = useLazyPanel(loadHistory)
   const settings = useLazyPanel(loadSettings)

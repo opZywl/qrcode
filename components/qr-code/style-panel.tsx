@@ -128,22 +128,23 @@ export function StylePanel({ studio, exemplo, onReset }: StylePanelProps) {
                   </TabsTrigger>
                 ))}
               </TabsList>
-              <TabsContent value="visuais" className="animate-surge rounded-lg">
-                <LooksTab
-                  aparencia={aparencia}
-                  modelos={studio.modelos}
-                  exemplo={exemplo}
-                  onChange={mudarAparencia}
-                  onSalvar={studio.salvarModelo}
-                  onAplicar={studio.aplicarModelo}
-                  onApagar={studio.apagarModelo}
-                />
-              </TabsContent>
-              {aba === "visuais" ? null : (
-                <TabsContent value={aba} className="animate-surge rounded-lg">
-                  <PartSlot part={styleTabsPart} props={{ aba, studio, nivel }} />
+              {TABS.map(({ id }) => (
+                <TabsContent key={id} value={id} className="animate-surge rounded-lg">
+                  {id === "visuais" ? (
+                    <LooksTab
+                      aparencia={aparencia}
+                      modelos={studio.modelos}
+                      exemplo={exemplo}
+                      onChange={mudarAparencia}
+                      onSalvar={studio.salvarModelo}
+                      onAplicar={studio.aplicarModelo}
+                      onApagar={studio.apagarModelo}
+                    />
+                  ) : (
+                    <PartSlot part={styleTabsPart} props={{ aba: id, studio, nivel }} />
+                  )}
                 </TabsContent>
-              )}
+              ))}
             </Tabs>
           </div>
         </div>

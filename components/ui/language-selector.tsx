@@ -12,24 +12,36 @@ export const languageMenuPart = createPart(() => import("./language-menu").then(
 export function LanguageSelector() {
   const { t } = useLanguage()
   const Menu = usePart(languageMenuPart)
-  const [pedido, setPedido] = useState(false)
+  const [aberto, setAberto] = useState<{ comTeclado: boolean } | null>(null)
 
   const preparar = () => {
     languageMenuPart.prepare().catch(() => undefined)
   }
 
-  const abrir = async () => {
+  const abrir = async (comTeclado: boolean) => {
     try {
       await languageMenuPart.prepare()
-      setPedido(true)
+      setAberto({ comTeclado })
     } catch {
       toast({ variant: "destructive", title: t(MESSAGES.panelFailedTitle), description: t(MESSAGES.panelFailed) })
     }
   }
 
-  return Menu && pedido ? (
-    createElement(Menu)
+  return Menu && aberto ? (
+    createElement(Menu, aberto)
   ) : (
-    <LanguageButton aria-haspopup="menu" aria-expanded={false} onClick={() => void abrir()} onPointerEnter={preparar} onFocus={preparar} />
+    <LanguageButton
+      aria-haspopup="menu"
+      aria-expanded={false}
+      onClick={(event) => void abrir(event.detail === 0)}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowDown") {
+          event.preventDefault()
+          void abrir(true)
+        }
+      }}
+      onPointerEnter={preparar}
+      onFocus={preparar}
+    />
   )
 }

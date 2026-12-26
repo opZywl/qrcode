@@ -1,4 +1,6 @@
 import sharp from "sharp"
+import { READY_LOOKS } from "../../lib/qr/looks"
+import { FRAME_TYPES } from "../../lib/qr/types"
 import { expect, test } from "./base"
 
 const LINK = "https://lucas-lima.xyz"
@@ -14,9 +16,8 @@ test.beforeEach(async ({ gerador }) => {
 
 test("todos os visuais prontos passam nos dois leitores", async ({ gerador, page }) => {
   const visuais = page.locator("#visual-opcoes [role=tabpanel] .grid-cols-4 button")
-  const total = await visuais.count()
-  expect(total).toBeGreaterThanOrEqual(8)
-  for (let index = 0; index < total; index++) {
+  await expect(visuais).toHaveCount(READY_LOOKS.length)
+  for (let index = 0; index < READY_LOOKS.length; index++) {
     await visuais.nth(index).click()
     await gerador.leitura()
     expect(await gerador.baixar()).toMatchObject({ zxing: LINK, jsqr: LINK, largura: 1024 })
@@ -26,9 +27,8 @@ test("todos os visuais prontos passam nos dois leitores", async ({ gerador, page
 test("todas as molduras passam nos dois leitores", async ({ gerador, page }) => {
   await gerador.aba("Moldura")
   const molduras = page.locator("#visual-opcoes [role=tabpanel] .grid-cols-3 button")
-  const total = await molduras.count()
-  expect(total).toBeGreaterThanOrEqual(3)
-  for (let index = 0; index < total; index++) {
+  await expect(molduras).toHaveCount(FRAME_TYPES.length)
+  for (let index = 0; index < FRAME_TYPES.length; index++) {
     await molduras.nth(index).click()
     await gerador.leitura()
     expect(await gerador.baixar()).toMatchObject({ zxing: LINK, jsqr: LINK })
@@ -72,13 +72,10 @@ test("logo no tamanho máximo ainda lê, e tirar o logo dá para desfazer", { ta
   await expect(gerador.botao("Tirar o logo")).toBeVisible()
 })
 
-test("foto de fundo lê, e arquivo falso avisa", async ({ gerador, page }) => {
+test("foto escura de fundo lê, e arquivo falso avisa", async ({ gerador, page }) => {
   await gerador.aba("Fundo")
   const arquivo = page.locator("#visual-fundo-arquivo")
-  const foto = await sharp({ create: { width: 900, height: 900, channels: 3, background: "#808080", noise: { type: "gaussian", mean: 150, sigma: 40 } } })
-    .blur(3)
-    .jpeg()
-    .toBuffer()
+  const foto = await sharp({ create: { width: 900, height: 900, channels: 3, background: "#101010" } }).jpeg().toBuffer()
   await arquivo.setInputFiles({ name: "foto.jpg", mimeType: "image/jpeg", buffer: foto })
   await expect(gerador.botao("Tirar a foto de fundo")).toBeVisible()
   await gerador.leitura()
@@ -110,4 +107,18 @@ test("cor sem contraste não passa no teste de leitura", async ({ gerador, page 
   await cor.fill("#EEEEEE")
   await cor.press("Tab")
   await expect(page.getByText("Este código não passou no teste de leitura.")).toBeVisible()
+})
+
+test("toda aba tem o seu painel, e ele entra com a animação", async ({ gerador, page }) => {
+  await expect(page.locator("#visual-opcoes [role=tab]")).toHaveCount(6)
+  for (const nome of ["Cores", "Formato", "Logo", "Fundo", "Moldura", "Visuais"]) {
+    await gerador.aba(nome)
+    const painel = page.getByRole("tabpanel", { name: nome })
+    await expect(painel).toBeVisible()
+    expect(await painel.evaluate((element) => getComputedStyle(element).animationDuration), nome).toBe("0.2s")
+  }
+  const soltas = await page
+    .locator("#visual-opcoes [role=tab]")
+    .evaluateAll((abas) => abas.filter((aba) => !document.getElementById(aba.getAttribute("aria-controls") ?? "")).length)
+  expect(soltas).toBe(0)
 })
