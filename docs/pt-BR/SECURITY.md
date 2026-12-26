@@ -32,9 +32,9 @@ Uma chave que vá parar no código, no histórico do git ou nos arquivos publica
 
 ## O que acontece com os seus dados
 
-- **O que você digita** vai para dentro do código e fica no seu navegador. Não há conta nem banco de dados.
+- **O conteúdo de um código** fica no seu navegador. Não há conta nem banco de dados.
 - **Imagens, câmera e localização** só são usadas no seu navegador, e as duas últimas só se você permitir.
-- **O resumo** de cada código gerado vai para uma rota do próprio site: tipo, domínio do link, número de caracteres, tamanho, cores, se há logo, foto ou moldura, idioma, e se é celular ou computador. O servidor acrescenta o país e a hora e envia a um canal privado do Discord. Sem a `DISCORD_WEBHOOK_URL`, nada é enviado.
+- **O resumo** de cada código gerado vai para uma rota do próprio site: tipo, número de caracteres, domínio quando é um link, tamanho, cores, se há logo, foto ou moldura, idioma, e se é celular ou computador. O servidor acrescenta o país e a hora e envia a um canal privado do Discord. Sem a `DISCORD_WEBHOOK_URL`, nada é enviado.
 - **O seu endereço IP** é usado na memória para limitar o número de pedidos. O projeto não guarda esse endereço nem inclui no resumo.
 - **Rastreamento:** não há métricas de visita, anúncios nem cookies de rastreio.
 - **Os códigos das duas lojas** abrem a página `/app` do site, que só lê o tipo do aparelho para escolher a loja.

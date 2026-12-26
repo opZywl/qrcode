@@ -32,9 +32,9 @@ A key that ends up in the code, in the git history or in the published files is 
 
 ## What happens to your data
 
-- **What you type** goes into the code and stays in your browser. There is no account and no database.
+- **The content of a code** stays in your browser. There is no account and no database.
 - **Images, camera and location** are only used in your browser, and the last two only if you allow them.
-- **The summary** of each generated code goes to the site's own route: type, domain of the link, number of characters, size, colors, whether there is a logo, photo or frame, language, and phone or computer. The server adds the country and the time, and sends it to a private Discord channel. If `DISCORD_WEBHOOK_URL` is not set, nothing is sent.
+- **The summary** of each generated code goes to the site's own route: type, number of characters, domain when it is a link, size, colors, whether there is a logo, photo or frame, language, and phone or computer. The server adds the country and the time, and sends it to a private Discord channel. If `DISCORD_WEBHOOK_URL` is not set, nothing is sent.
 - **Your IP address** is used in memory to limit the number of requests. The project does not store it or include it in the summary.
 - **Tracking:** there are no analytics, ads or tracking cookies.
 - **Codes for both stores** open the `/app` page of the site, which only reads the type of device to choose the store.

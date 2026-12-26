@@ -126,9 +126,9 @@ The code and the frame are vectors in the SVG. A logo or a photo goes in as an i
 The Pix key is checked for its format only. The site can't tell if it exists or whose it is.
 
 ### What leaves your browser
-Not what you type, and not the images you pick. Codes, history and templates stay in your browser, in `localStorage`. They are not encrypted, and that includes Wi-Fi passwords, so clear the history if you share the computer.
+Only a short summary of each code you generate. The content, the images you pick, the history and the templates stay in your browser, in `localStorage`. They are not encrypted, and that includes Wi-Fi passwords, so clear the history if you share the computer.
 
-The online version sends a summary of each generated code to [`/api/qr-events`](app/api/qr-events/route.ts), to show which types are used the most: type, domain of the link, number of characters, design, language, kind of device and country. In your copy, this goes nowhere until you set `DISCORD_WEBHOOK_URL`:
+The summary goes to [`/api/qr-events`](app/api/qr-events/route.ts), to show which types are used the most: type, number of characters, design, language, kind of device and country. For a link, it also has the domain, such as `example.com`, and never the rest of the address. In your copy, it goes nowhere until you set `DISCORD_WEBHOOK_URL`:
 
 ```ini
 DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/your_webhook

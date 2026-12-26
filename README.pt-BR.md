@@ -126,9 +126,9 @@ No SVG, o código e a moldura são vetores. O logo e a foto entram como imagem, 
 Da chave Pix, o site confere só o formato. Ele não sabe se ela existe nem de quem é.
 
 ### O que sai do seu navegador
-Nem o que você digita, nem as imagens que escolhe. Códigos, histórico e modelos ficam no seu navegador, no `localStorage`. Eles não são criptografados, e isso inclui senhas de Wi-Fi: limpe o histórico se você divide o computador.
+Só um resumo curto de cada código que você gera. O conteúdo, as imagens que você escolhe, o histórico e os modelos ficam no seu navegador, no `localStorage`. Eles não são criptografados, e isso inclui senhas de Wi-Fi: limpe o histórico se você divide o computador.
 
-A versão online manda um resumo de cada código gerado para [`/api/qr-events`](app/api/qr-events/route.ts), para saber quais tipos são mais usados: tipo, domínio do link, número de caracteres, visual, idioma, aparelho e país. Na sua cópia, isso não vai a lugar nenhum até você definir `DISCORD_WEBHOOK_URL`:
+O resumo vai para [`/api/qr-events`](app/api/qr-events/route.ts), para saber quais tipos são mais usados: tipo, número de caracteres, visual, idioma, aparelho e país. Em um link, vai também o domínio, como `exemplo.com`, e nunca o resto do endereço. Na sua cópia, ele não vai a lugar nenhum até você definir `DISCORD_WEBHOOK_URL`:
 
 ```ini
 DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/seu_webhook
