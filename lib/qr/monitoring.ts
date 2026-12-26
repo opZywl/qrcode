@@ -1,13 +1,16 @@
-import { detectPixKey } from "./pix"
 import {
   CONTENT_TYPES,
   ERROR_LEVELS,
   FRAME_TYPES,
+  FRAMES_WITH_CUSTOM_TEXT,
+  MARGIN_RANGE,
+  SIZE_RANGE,
   type EntradaQRCode,
   type NivelCorrecaoErro,
   type TipoConteudoQR,
   type TipoFrame,
 } from "./types"
+import { toHttpUrl } from "./url"
 import { LANGUAGES, type AppLanguage } from "@/lib/i18n"
 
 export interface QrEventPayload {
@@ -21,87 +24,37 @@ export interface QrEventPayload {
   logo: boolean
   fundo: boolean
   moldura: TipoFrame
-  textoMoldura: string
+  textoMoldura: boolean
   idioma: AppLanguage
   dispositivo: "mobile" | "desktop"
 }
 
 const MAX_SUMMARY = 200
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i
+const IPV4_RE = /^(\d{1,3}\.){3}\d{1,3}$/
+
+const LINK_TYPES: readonly TipoConteudoQR[] = ["url", "appstore", "spotify", "zoom"]
+
+type SummarySource = Pick<EntradaQRCode, "tipoConteudo" | "valorQR">
 
 function truncate(value: string, max = MAX_SUMMARY): string {
   const clean = value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim()
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean
 }
 
-function maskDigits(value: string): string {
-  const digits = value.replace(/\D/g, "")
-  if (digits.length <= 4) {
-    return "•".repeat(digits.length)
+function domainOf(value: string): string | null {
+  const url = toHttpUrl(value)
+  if (!url) {
+    return null
   }
-  return `${value.trim().startsWith("+") ? "+" : ""}${"•".repeat(Math.min(8, digits.length - 4))}${digits.slice(-4)}`
+  return !url.hostname.includes(".") || IPV4_RE.test(url.hostname) ? "endereço local" : url.hostname
 }
 
-function maskEmail(value: string): string {
-  const [local = "", domain = ""] = value.trim().split("@")
-  if (!domain) {
-    return "•••"
-  }
-  return `${local.slice(0, 2)}${"•".repeat(Math.max(1, Math.min(6, local.length - 2)))}@${domain}`
-}
-
-function maskName(value: string): string {
-  const parts = value.trim().split(/\s+/).filter(Boolean)
-  if (parts.length <= 1) {
-    return parts[0] ?? ""
-  }
-  return `${parts[0]} ${parts[parts.length - 1].charAt(0)}.`
-}
-
-function summarizeUrl(value: string): string {
-  try {
-    const url = new URL(value)
-    return `${url.hostname}${url.pathname === "/" ? "" : url.pathname}`
-  } catch {
-    return value
-  }
-}
-
-export function summarizeForLog(entry: Pick<EntradaQRCode, "tipoConteudo" | "inputOriginal" | "valorQR">): string {
-  const original = entry.inputOriginal
-  switch (entry.tipoConteudo) {
-    case "url":
-      return truncate(/^https?:\/\//i.test(entry.valorQR) ? summarizeUrl(entry.valorQR) : original)
-    case "whatsappGroup":
-    case "spotify":
-    case "zoom":
-      return truncate(summarizeUrl(entry.valorQR))
-    case "appstore":
-    case "wifi":
-    case "vevent":
-    case "menu":
-    case "cupom":
-      return truncate(original)
-    case "vcard":
-      return truncate(maskName(original))
-    case "email":
-      return truncate(maskEmail(original))
-    case "sms":
-    case "whatsapp":
-    case "phone":
-      return maskDigits(original)
-    case "pix": {
-      const key = detectPixKey(original)
-      if (!key) {
-        return "PIX"
-      }
-      return `${key.type.toUpperCase()} ${key.type === "email" ? maskEmail(key.value) : key.type === "evp" ? `${key.value.slice(0, 4)}…` : maskDigits(key.value)}`
-    }
-    case "geo": {
-      const [lat, lon] = entry.valorQR.replace(/^geo:/, "").split(",").map(Number)
-      return Number.isFinite(lat) && Number.isFinite(lon) ? `${lat.toFixed(2)}, ${lon.toFixed(2)}` : "geo"
-    }
-  }
+export function summarizeForLog({ tipoConteudo, valorQR }: SummarySource): string {
+  const size = Array.from(valorQR).length
+  const count = `${size} ${size === 1 ? "caractere" : "caracteres"}`
+  const domain = LINK_TYPES.includes(tipoConteudo) ? domainOf(valorQR) : null
+  return truncate(domain ? `${domain} (${count})` : count)
 }
 
 export function buildQrEventPayload(
@@ -109,6 +62,7 @@ export function buildQrEventPayload(
   idioma: AppLanguage,
   dispositivo: "mobile" | "desktop",
 ): QrEventPayload {
+  const moldura = entry.habilitarCustomizacaoFrame ? (entry.tipoFrameSelecionado ?? "none") : "none"
   return {
     tipo: entry.tipoConteudo,
     resumo: summarizeForLog(entry),
@@ -119,8 +73,8 @@ export function buildQrEventPayload(
     corFundo: entry.corFundo,
     logo: !!(entry.habilitarCustomizacaoLogo && entry.logoDataUri),
     fundo: !!(entry.habilitarCustomizacaoFundo && entry.imagemFundo),
-    moldura: entry.habilitarCustomizacaoFrame ? (entry.tipoFrameSelecionado ?? "none") : "none",
-    textoMoldura: truncate(entry.textoFrame ?? "", 40),
+    moldura,
+    textoMoldura: FRAMES_WITH_CUSTOM_TEXT.includes(moldura) && !!entry.textoFrame?.trim(),
     idioma,
     dispositivo,
   }
@@ -154,7 +108,7 @@ export function parseQrEventPayload(raw: unknown): QrEventPayload | null {
     typeof logo !== "boolean" ||
     typeof fundo !== "boolean" ||
     !inList(moldura, FRAME_TYPES) ||
-    typeof textoMoldura !== "string" ||
+    typeof textoMoldura !== "boolean" ||
     !inList(idioma, LANGUAGES) ||
     (dispositivo !== "mobile" && dispositivo !== "desktop")
   ) {
@@ -163,15 +117,15 @@ export function parseQrEventPayload(raw: unknown): QrEventPayload | null {
   return {
     tipo,
     resumo: truncate(resumo),
-    tamanho: Math.min(1000, Math.max(50, Math.round(tamanho))),
+    tamanho: Math.min(SIZE_RANGE.max, Math.max(SIZE_RANGE.min, Math.round(tamanho))),
     nivel,
-    margem: Math.min(40, Math.max(0, Math.round(margem))),
+    margem: Math.min(MARGIN_RANGE.max, Math.max(MARGIN_RANGE.min, Math.round(margem))),
     corFrente,
     corFundo,
     logo,
     fundo,
     moldura,
-    textoMoldura: truncate(textoMoldura, 40),
+    textoMoldura,
     idioma,
     dispositivo,
   }

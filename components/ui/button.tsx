@@ -5,53 +5,37 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl text-sm font-semibold ring-offset-background transition-all duration-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "foco inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default:
-          "border border-dark-4 bg-dark-4 text-white shadow-xs hover:-translate-y-0.5 hover:bg-black hover:shadow-lg dark:border-dark-5/30 dark:bg-white dark:text-dark-4 dark:hover:bg-zinc-100",
-        destructive:
-          "border border-red-500/40 bg-destructive text-destructive-foreground hover:-translate-y-0.5 hover:bg-destructive/90",
-        outline:
-          "border border-border/80 bg-background/70 text-foreground shadow-xs backdrop-blur-xl hover:-translate-y-0.5 hover:border-primary/40 hover:bg-accent/70 dark:border-dark-5/35 dark:bg-white/4 dark:hover:bg-white/8",
-        secondary:
-          "border border-transparent bg-secondary text-secondary-foreground hover:-translate-y-0.5 hover:bg-secondary/90",
-        ghost: "text-foreground/80 hover:bg-accent/70 hover:text-foreground dark:hover:bg-white/6",
-        link: "text-primary underline-offset-4 hover:underline",
+        outline: "linha-dupla text-foreground hover:text-tinta hover:[--linha-fora:var(--linha-forte)]",
+        ghost: "text-muted-foreground hover:bg-accent hover:text-tinta",
+        primary: "bg-primary font-semibold text-primary-foreground hover:bg-primary/85",
+        destructive: "bg-destructive font-semibold text-destructive-foreground hover:bg-destructive/85",
+        link: "text-foreground underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-11 px-4 py-2",
-        sm: "h-9 rounded-xl px-3",
-        lg: "h-12 rounded-2xl px-8",
-        icon: "h-10 w-10",
+        default: "h-10 px-4",
+        sm: "h-9 px-3",
+        lg: "h-12 rounded-xl px-5 text-base",
+        icon: "size-10 rounded-xl",
       },
     },
     defaultVariants: {
-      variant: "default",
+      variant: "outline",
       size: "default",
     },
-  }
+  },
 )
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
+export interface ButtonProps extends React.ComponentProps<"button">, VariantProps<typeof buttonVariants> {
   asChild?: boolean
 }
 
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button"
-    return (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      />
-    )
-  }
-)
-Button.displayName = "Button"
+function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
+  const Comp = asChild ? Slot : "button"
+  return <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} />
+}
 
 export { Button, buttonVariants }

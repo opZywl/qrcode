@@ -2,21 +2,22 @@ import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
 import type { ReactNode } from "react"
 import { LanguageProvider } from "@/components/language-provider"
-import { ThemeProvider } from "@/components/theme-provider"
 import { ThemeScript } from "@/components/theme-script"
 import { Toaster } from "@/components/ui/toaster"
-import { SITE_DESCRIPTION, SITE_NAME, getSiteUrl } from "@/lib/site"
+import { AUTHOR_NAME, LINKS, SITE_DESCRIPTION, SITE_NAME, getSiteUrl } from "@/lib/site"
 import "./globals.css"
 
-const glancyr700 = localFont({
-  src: "../public/fonts/glancyr700.woff2",
-  variable: "--font-face-glancyr700",
+const textFont = localFont({
+  src: "../public/fonts/spaceGroteskVariable.woff2",
+  variable: "--fonte-texto",
+  weight: "300 700",
   display: "swap",
 })
 
-const spaceGrotesk = localFont({
-  src: "../public/fonts/spaceGroteskVariable.woff2",
-  variable: "--font-face-space-grotesk",
+const titleFont = localFont({
+  src: "../public/fonts/glancyr700.woff2",
+  variable: "--fonte-titulo",
+  weight: "700",
   display: "swap",
 })
 
@@ -25,14 +26,16 @@ export const metadata: Metadata = {
   title: SITE_NAME,
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
-  authors: [{ name: "Lucas Lima", url: "https://lucas-lima.vercel.app" }],
-  creator: "Lucas Lima",
-  keywords: ["QR Code", "gerador de QR Code", "QR Code PIX", "QR Code Wi-Fi", "vCard", "WhatsApp", "scanner de QR Code"],
+  authors: [{ name: AUTHOR_NAME, url: LINKS.portfolio }],
+  creator: AUTHOR_NAME,
+  keywords: ["gerador de QR Code", "QR Code Pix", "QR Code Wi-Fi", "QR Code WhatsApp", "QR Code com logo", "vCard", "leitor de QR Code"],
   alternates: { canonical: "/" },
   icons: {
-    icon: "/favicon.svg",
-    shortcut: "/favicon.png",
-    apple: "/favicon.png",
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
+    ],
+    apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
   },
   openGraph: {
     type: "website",
@@ -53,25 +56,22 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f8fb" },
-    { media: "(prefers-color-scheme: dark)", color: "#121212" },
-  ],
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
   colorScheme: "dark light",
 }
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="pt-BR" className="dark" data-theme="dark" suppressHydrationWarning>
+    <html lang="pt-BR" className={`dark ${textFont.variable} ${titleFont.variable}`} data-theme="dark" suppressHydrationWarning>
       <head>
         <ThemeScript />
       </head>
-      <body className={`${spaceGrotesk.variable} ${glancyr700.variable} font-spaceGrotesk`}>
+      <body>
         <LanguageProvider>
-          <ThemeProvider>
-            {children}
-            <Toaster />
-          </ThemeProvider>
+          {children}
+          <Toaster />
         </LanguageProvider>
       </body>
     </html>

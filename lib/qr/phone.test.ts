@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest"
+import { formatPhone, normalizePhone, readPhone, readWhatsApp } from "./phone"
+
+function value(reading: ReturnType<typeof readPhone>): string {
+  return reading.ok ? reading.value : reading.problem
+}
+
+describe("normalizePhone", () => {
+  it("tira a pontuação e mantém o + do começo", () => {
+    expect(normalizePhone(" +55 (11) 9 9999-8888 ")).toBe("+5511999998888")
+    expect(normalizePhone("(11) 9999-8888")).toBe("1199998888")
+    expect(normalizePhone("(+55) 11 98888-7777")).toBe("+5511988887777")
+  })
+})
+
+describe("readPhone", () => {
+  it("completa número do Brasil com DDD", () => {
+    for (const raw of ["(11) 98888-7777", "11 98888 7777", "011 98888-7777", "5511988887777", "+55 011 98888-7777", "0055 11 98888-7777"]) {
+      expect(value(readPhone(raw))).toBe("+5511988887777")
+    }
+    expect(value(readPhone("(11) 3333-4444"))).toBe("+551133334444")
+    expect(value(readPhone("55 99999-8888"))).toBe("+5555999998888")
+  })
+
+  it("mantém números curtos, 0800 e códigos", () => {
+    expect(readPhone("190")).toEqual({ ok: true, value: "190", formatted: "190" })
+    expect(readPhone("0800 123 4567")).toEqual({ ok: true, value: "08001234567", formatted: "0800 123 4567" })
+    expect(value(readPhone("*144#"))).toBe("*144#")
+    expect(value(readPhone("3333-4444"))).toBe("33334444")
+  })
+
+  it("recusa letras, dois números juntos e tamanho errado", () => {
+    expect(value(readPhone("0800 FLORES"))).toBe("letters")
+    expect(value(readPhone("11 98888-7777 ramal 123"))).toBe("letters")
+    expect(value(readPhone("3333-4444 / 3333-5555"))).toBe("invalid")
+    expect(value(readPhone("11 98888+7777"))).toBe("invalid")
+    expect(value(readPhone("12"))).toBe("invalid")
+    expect(value(readPhone("1".repeat(16)))).toBe("invalid")
+    expect(value(readPhone("+55 98888-7777"))).toBe("areaCode")
+    expect(value(readPhone("+55 10 98888-7777"))).toBe("invalid")
+    expect(value(readPhone("  "))).toBe("empty")
+  })
+
+  it("aceita texto colado com marcas invisíveis e traço especial", () => {
+    expect(value(readPhone("\u202a+55 11 98888\u20117777\u202c"))).toBe("+5511988887777")
+  })
+})
+
+describe("readWhatsApp", () => {
+  it("aceita número internacional com ou sem +", () => {
+    expect(value(readWhatsApp("+34 612 345 678"))).toBe("+34612345678")
+    expect(value(readWhatsApp("15551234567"))).toBe("+15551234567")
+    expect(value(readWhatsApp("0800 123 4567"))).toBe("+558001234567")
+  })
+
+  it("recusa o que apontaria para outro número", () => {
+    expect(value(readWhatsApp("98888-7777"))).toBe("areaCode")
+    expect(value(readWhatsApp("10988887777"))).toBe("invalid")
+    expect(value(readWhatsApp("00988887777"))).toBe("invalid")
+    expect(value(readWhatsApp("123"))).toBe("invalid")
+    expect(value(readWhatsApp("*144#"))).toBe("invalid")
+  })
+})
+
+describe("formatPhone", () => {
+  it("mostra o número como a pessoa reconhece", () => {
+    expect(formatPhone("+5511988887777")).toBe("+55 (11) 98888-7777")
+    expect(formatPhone("+551133334444")).toBe("+55 (11) 3333-4444")
+    expect(formatPhone("+15551234567")).toBe("+1 (555) 123-4567")
+    expect(formatPhone("+34612345678")).toBe("+34612345678")
+  })
+})

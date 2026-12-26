@@ -1,473 +1,253 @@
 "use client"
 
-import { useCallback, useState } from "react"
-import dynamic from "next/dynamic"
-import { m } from "framer-motion"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Eraser, History, LayoutGrid, QrCode, ScanLine, type LucideIcon } from "lucide-react"
+import type { ResetDialogKind } from "@/components/dialog/dialog-reset"
 import type { ScannerTab } from "@/components/dialog/dialog-scanner"
 import { useLanguage } from "@/components/language-provider"
-import { Badge } from "@/components/ui/badge"
+import { ContentForm } from "@/components/qr-code/content-form"
+import { GeneratorHeader } from "@/components/qr-code/generator-header"
+import { NightCells } from "@/components/qr-code/night-cells"
+import { OutputPanel } from "@/components/qr-code/output-panel"
+import { StylePanel } from "@/components/qr-code/style-panel"
+import { TypeSelector } from "@/components/qr-code/type-selector"
 import { Button } from "@/components/ui/button"
-import { GithubPopup } from "@/components/ui/github-popup"
-import { LanguageSelector } from "@/components/ui/language-selector"
-import { LocalIcon } from "@/components/ui/local-icon"
-import { PortfolioPanel } from "@/components/ui/portfolio-panel"
-import { Separator } from "@/components/ui/separator"
-import { ThemeToggle } from "@/components/ui/theme-toggle"
-import { useHydrated } from "@/hooks/use-hydrated"
-import { useIsMobile } from "@/hooks/use-mobile"
-import { useQRCodeGenerator } from "@/hooks/use-qr-code-generator"
-import { useQRCodeState } from "@/hooks/use-qr-code-state"
-import { toast } from "@/hooks/use-toast"
-import { MESSAGES } from "@/lib/messages"
+import { PanelBoundary } from "@/components/ui/panel-boundary"
+import { useLazyPanel } from "@/hooks/use-lazy-panel"
+import { useQrStudio } from "@/hooks/use-qr-studio"
 import { CONTENT_TYPE_META } from "@/lib/qr/labels"
-import type { PersistStatus } from "@/lib/qr/storage"
-import { ContentForm } from "./content-form"
-import { QrPreview } from "./qr-preview"
-import { StylePanel } from "./style-panel"
-import { TypeSelector } from "./type-selector"
+import { hasAnyContent } from "@/lib/qr/payload"
+import { tileFor } from "@/lib/qr/studio"
+import type { TipoConteudoQR } from "@/lib/qr/types"
+import { AUTHOR_NAME, LINKS } from "@/lib/site"
+import { cn } from "@/lib/utils"
 
-const loadScanner = () => import("@/components/dialog/dialog-scanner")
-const loadHistory = () => import("./history-panel")
-const loadSettings = () => import("@/components/dialog/dialog-settings")
-const loadAbout = () => import("./dev-popup")
-const loadMobileControls = () => import("@/components/mobile/mobile-controls")
+const FORM_ID = "gerador"
+const SINGLE_COLUMN = "(max-width: 1023px)"
 
-const DialogScanner = dynamic(() => loadScanner().then((module) => module.DialogScanner), { ssr: false })
-const HistoryPanel = dynamic(() => loadHistory().then((module) => module.HistoryPanel), { ssr: false })
-const DialogSettings = dynamic(() => loadSettings().then((module) => module.DialogSettings), { ssr: false })
-const DevPopup = dynamic(() => loadAbout().then((module) => module.DevPopup), { ssr: false })
-const SheetControlesMobile = dynamic(() => loadMobileControls().then((module) => module.SheetControlesMobile), { ssr: false })
+const loadScanner = () => import("@/components/dialog/dialog-scanner").then((module) => module.DialogScanner)
+const loadHistory = () => import("@/components/qr-code/history-panel").then((module) => module.HistoryPanel)
+const loadSettings = () => import("@/components/dialog/dialog-settings").then((module) => module.DialogSettings)
+const loadAbout = () => import("@/components/dialog/dialog-about").then((module) => module.DialogAbout)
+const loadReset = () => import("@/components/dialog/dialog-reset").then((module) => module.DialogReset)
 
-type LazyPanel = "scanner" | "history" | "settings" | "about" | "controls"
-
-function warm(loader: () => Promise<unknown>) {
-  return () => {
-    void loader()
-  }
-}
-
-function panelMotion(index: number) {
-  return {
-    initial: { opacity: 0, y: 18, scale: 0.988 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    transition: {
-      duration: 0.42,
-      delay: index * 0.055,
-      ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
-    },
-  }
-}
-
-interface QuickActionProps {
-  icon: string
+interface ActionButtonProps {
+  icon: LucideIcon
   label: string
-  onClick: () => void
-  onIntent?: () => void
+  onOpen: () => void
+  onPrepare: () => void
 }
 
-function QuickAction({ icon, label, onClick, onIntent }: QuickActionProps) {
+function ActionButton({ icon: Icon, label, onOpen, onPrepare }: ActionButtonProps) {
   return (
     <Button
-      variant="outline"
-      className="h-9 justify-start gap-2 px-3 text-[13px] transition-all duration-200 hover:-translate-y-0.5"
-      onClick={onClick}
-      onPointerEnter={onIntent}
-      onFocus={onIntent}
+      type="button"
+      className="h-11 min-w-0 rounded-xl bg-background px-1 text-[13px] max-[359px]:gap-1.5 max-[359px]:text-xs"
+      onClick={onOpen}
+      onPointerEnter={onPrepare}
+      onFocus={onPrepare}
     >
-      <span className="studio-icon-shell h-6 w-6 shrink-0 rounded-full">
-        <LocalIcon name={icon} className="h-3 w-3 text-current" />
-      </span>
-      {label}
+      <Icon />
+      <span className="truncate">{label}</span>
     </Button>
   )
 }
 
-export function QrGenerator() {
-  const { t } = useLanguage()
-  const hydrated = useHydrated()
-  const isMobile = useIsMobile()
-  const [scannerOpen, setScannerOpen] = useState(false)
-  const [scannerTab, setScannerTab] = useState<ScannerTab>("camera")
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [controlsOpen, setControlsOpen] = useState(false)
-  const [aboutOpen, setAboutOpen] = useState(false)
-  const [loadedPanels, setLoadedPanels] = useState<Record<LazyPanel, boolean>>({
-    scanner: false,
-    history: false,
-    settings: false,
-    about: false,
-    controls: false,
-  })
+export function QrGenerator({ siteUrl }: { siteUrl: string }) {
+  const { t, localeTag } = useLanguage()
+  const studio = useQrStudio(siteUrl)
+  const scanner = useLazyPanel(loadScanner)
+  const history = useLazyPanel(loadHistory)
+  const settings = useLazyPanel(loadSettings)
+  const about = useLazyPanel(loadAbout)
+  const reset = useLazyPanel(loadReset)
+  const [aba, setAba] = useState<ScannerTab>("camera")
+  const [tipoReset, setTipoReset] = useState<ResetDialogKind>("content")
+  const formRef = useRef<HTMLFormElement>(null)
+  const outputRef = useRef<HTMLDivElement>(null)
+  const { conteudo, gerado, tipo } = studio
+  const vez = gerado?.vez
+  const chamarGerar = studio.podeGerar && studio.palco.estado !== "pronto"
 
-  const markLoaded = useCallback((panel: LazyPanel) => {
-    setLoadedPanels((current) => (current[panel] ? current : { ...current, [panel]: true }))
+  useEffect(() => {
+    if (!vez) {
+      return
+    }
+    if (document.activeElement === document.body) {
+      outputRef.current?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true })
+    }
+    if (window.matchMedia(SINGLE_COLUMN).matches) {
+      outputRef.current?.scrollIntoView({ block: "start" })
+    }
+  }, [vez])
+
+  const mostrarCampos = useCallback(() => {
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: "nearest" }))
   }, [])
 
-  const notifyStorage = useCallback(
-    (status: PersistStatus) => {
-      toast({
-        variant: status === "failed" ? "destructive" : "default",
-        title: t(MESSAGES.storageTitle),
-        description: t(status === "failed" ? MESSAGES.storageFailed : MESSAGES.historyWithoutImages),
-      })
-    },
-    [t],
-  )
-
-  const qrState = useQRCodeState({ onHistoryPersist: notifyStorage, onTemplatesPersist: notifyStorage })
-  const closeControls = useCallback(() => setControlsOpen(false), [])
-  const generator = useQRCodeGenerator(qrState, { isMobile, onGenerated: isMobile ? closeControls : undefined })
-
-  if (!hydrated) {
-    return (
-      <div className="flex min-h-screen items-center justify-center px-4">
-        <m.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4 }}>
-          <div className="portfolio-shell w-60 max-w-[90vw]">
-            <div className="portfolio-inner flex items-center gap-3.5 p-6">
-              <span className="studio-icon-shell h-11 w-11 animate-float-soft rounded-[1.1rem]">
-                <LocalIcon name="qr" className="h-5 w-5 animate-pulse text-primary" />
-              </span>
-              <div>
-                <p className="portfolio-kicker text-muted-foreground">{t({ pt: "Carregando", en: "Loading", es: "Cargando" })}</p>
-                <p className="mt-0.5 text-[13px] text-muted-foreground">
-                  {t({ pt: "Preparando o studio...", en: "Preparing the studio...", es: "Preparando el estudio..." })}
-                </p>
-              </div>
-            </div>
-          </div>
-        </m.div>
-      </div>
-    )
+  const escolherTipo = (next: TipoConteudoQR) => {
+    studio.mudarTipo(next)
+    mostrarCampos()
   }
 
-  const previewProps = {
-    qrValue: qrState.qrValue,
-    qrTipo: qrState.qrTipo,
-    corFrente: qrState.corFrente,
-    corFundo: qrState.corFundo,
-    tamanho: qrState.tamanho,
-    nivelCorrecaoErro: qrState.nivelCorrecaoErro,
-    zonaQuieta: qrState.zonaQuieta,
-    logoDataUri: qrState.logoDataUri,
-    logoTamanhoRatio: qrState.logoTamanhoRatio,
-    escavarLogo: qrState.escavarLogo,
-    imagemFundo: qrState.imagemFundo,
-    habilitarCustomizacaoLogo: qrState.habilitarCustomizacaoLogo,
-    habilitarCustomizacaoFundo: qrState.habilitarCustomizacaoFundo,
-    habilitarCustomizacaoFrame: qrState.habilitarCustomizacaoFrame,
-    tipoFrameSelecionado: qrState.tipoFrameSelecionado,
-    textoFrame: qrState.textoFrame,
-    whatsappGroupMensagem: qrState.whatsappGroupMensagem,
-    onDownload: generator.handleDownloadQRCode,
-    onCopy: generator.handleCopyQRCodeImage,
-    onShare: generator.handleShareQRCode,
+  const usarLeitura = (texto: string) => {
+    studio.usarTexto(texto)
+    mostrarCampos()
   }
 
-  const openScanner = () => {
-    markLoaded("scanner")
-    setScannerOpen(true)
-  }
-  const openHistory = () => {
-    markLoaded("history")
-    setHistoryOpen(true)
-  }
-  const openSettings = () => {
-    markLoaded("settings")
-    setSettingsOpen(true)
-  }
-  const openAbout = () => {
-    markLoaded("about")
-    setAboutOpen(true)
-  }
-  const openControls = () => {
-    markLoaded("controls")
-    setControlsOpen(true)
+  const pedirReset = (kind: ResetDialogKind) => {
+    setTipoReset(kind)
+    void reset.abrir()
   }
 
-  const appDescription = t({
-    pt: "Crie códigos QR personalizados para diferentes tipos de conteúdo.",
-    en: "Create custom QR codes for different kinds of content.",
-    es: "Crea códigos QR personalizados para distintos tipos de contenido.",
-  })
-
-  const overlays = (
-    <>
-      {loadedPanels.scanner && (
-        <DialogScanner aberto={scannerOpen} onAbertoChange={setScannerOpen} aba={scannerTab} onAbaChange={setScannerTab} />
-      )}
-      {loadedPanels.history && (
-        <HistoryPanel
-          aberto={historyOpen}
-          onAbertoChange={setHistoryOpen}
-          historico={qrState.historico}
-          onLoadFromHistory={generator.loadFromHistory}
-          onClearHistory={generator.clearHistory}
-          onToggleFavorite={generator.toggleHistoryFavorite}
-          onUpdateTags={generator.updateHistoryTags}
-          onRemoveFromHistory={generator.removeHistoryEntry}
-          isMobile={isMobile}
-        />
-      )}
-      {loadedPanels.settings && (
-        <DialogSettings
-          aberto={settingsOpen}
-          onAbertoChange={setSettingsOpen}
-          tiposVisiveis={qrState.tiposVisiveis}
-          onTiposVisiveisChange={(tipos) => qrState.updateField("tiposVisiveis", tipos)}
-        />
-      )}
-    </>
-  )
-
-  if (isMobile) {
-    return (
-      <>
-        <div className="min-h-screen px-3.5 py-3.5 sm:px-4">
-          <div className="mx-auto flex max-w-xl flex-col gap-3">
-            <m.div {...panelMotion(0)}>
-              <PortfolioPanel innerClassName="p-3.5 sm:p-4">
-                <div className="flex flex-col gap-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-2.5">
-                      <span className="portfolio-chip w-fit">QR CODE STUDIO</span>
-                      <div className="flex items-start gap-2.5">
-                        <div className="studio-icon-shell h-12 w-12 shrink-0 animate-float-soft rounded-[1.1rem]">
-                          <LocalIcon name="qr" className="h-6 w-6 text-primary" />
-                        </div>
-                        <div>
-                          <h1 className="font-glancyr700 text-[1.65rem] uppercase leading-[0.92] tracking-tight text-foreground">
-                            {t({ pt: "Gerador", en: "Generator", es: "Generador" })}
-                            <br />
-                            QR Code
-                          </h1>
-                          <p className="mt-1.5 max-w-xs text-[12px] leading-relaxed text-muted-foreground">{appDescription}</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <GithubPopup />
-                      <LanguageSelector />
-                      <ThemeToggle />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <QuickAction icon="scan" label="Scanner" onClick={openScanner} onIntent={warm(loadScanner)} />
-                    <QuickAction icon="palette" label={t({ pt: "Tipos", en: "Types", es: "Tipos" })} onClick={openSettings} onIntent={warm(loadSettings)} />
-                    <QuickAction icon="history" label={t({ pt: "Histórico", en: "History", es: "Historial" })} onClick={openHistory} onIntent={warm(loadHistory)} />
-                    <QuickAction icon="info" label={t({ pt: "Sobre", en: "About", es: "Acerca de" })} onClick={openAbout} onIntent={warm(loadAbout)} />
-                  </div>
-                </div>
-              </PortfolioPanel>
-            </m.div>
-
-            <m.div {...panelMotion(1)}>
-              <PortfolioPanel innerClassName="p-3.5 sm:p-4">
-                <QrPreview {...previewProps} isMobile />
-              </PortfolioPanel>
-            </m.div>
-
-            <m.div {...panelMotion(2)}>
-              <PortfolioPanel innerClassName="p-3.5 sm:p-4">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="portfolio-kicker text-muted-foreground">{t({ pt: "Controles", en: "Controls", es: "Controles" })}</p>
-                      <h2 className="mt-1.5 font-glancyr700 text-[1.2rem] uppercase leading-none tracking-tight text-foreground">
-                        {t({ pt: "Conteúdo e estilo", en: "Content and style", es: "Contenido y estilo" })}
-                      </h2>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={generator.resetAppearanceCustomization}
-                      title={t({ pt: "Resetar tudo", en: "Reset everything", es: "Restablecer todo" })}
-                      aria-label={t({ pt: "Resetar tudo", en: "Reset everything", es: "Restablecer todo" })}
-                      className="h-8 w-8 rounded-full"
-                    >
-                      <LocalIcon name="reset" className="h-3.5 w-3.5 text-destructive" />
-                    </Button>
-                  </div>
-
-                  <Button onClick={openControls} onPointerEnter={warm(loadMobileControls)} onFocus={warm(loadMobileControls)} className="h-11 w-full gap-2.5">
-                    <span className="studio-icon-shell h-7 w-7 rounded-full border-white/10 bg-white/10 dark:border-dark-5/30 dark:bg-dark-4/10">
-                      <LocalIcon name="sparkles" className="h-3.5 w-3.5 text-current" />
-                    </span>
-                    {t({ pt: "Abrir painel completo", en: "Open full panel", es: "Abrir panel completo" })}
-                  </Button>
-                </div>
-              </PortfolioPanel>
-            </m.div>
-          </div>
-        </div>
-
-        {loadedPanels.controls && (
-          <SheetControlesMobile aberto={controlsOpen} onAbertoChange={setControlsOpen} qrState={qrState} generator={generator} />
-        )}
-        {loadedPanels.about && <DevPopup aberto={aboutOpen} onAbertoChange={setAboutOpen} />}
-        {overlays}
-      </>
-    )
+  const confirmarReset = () => {
+    if (tipoReset === "content") {
+      studio.limparConteudo()
+    } else if (tipoReset === "appearance") {
+      studio.voltarAparencia()
+    } else {
+      studio.comecarDeNovo()
+    }
   }
+
+  const generatedNotice = t({ pt: "QR Code gerado", en: "QR code generated", es: "Código QR generado" })
+  const clearButton = (className: string) =>
+    tipo !== "url" && hasAnyContent(tipo, conteudo) ? (
+      <Button type="button" variant="ghost" className={cn("gap-1.5 px-2.5 text-xs", className)} onClick={() => pedirReset("content")} onPointerEnter={reset.preparar}>
+        <Eraser />
+        {t({ pt: "Limpar", en: "Clear", es: "Limpiar" })}
+      </Button>
+    ) : null
 
   return (
-    <>
-      <div className="min-h-screen px-4 py-4 sm:px-5 lg:px-7">
-        <div className="mx-auto flex max-w-310 flex-col gap-3">
-          <div className="grid gap-3 xl:grid-cols-[1.02fr_0.98fr] xl:items-start">
-            <div className="grid content-start gap-3 self-start">
-              <m.div {...panelMotion(0)}>
-                <PortfolioPanel innerClassName="p-4 sm:p-5">
-                  <div className="space-y-4">
-                    <div className="flex items-start justify-between gap-5">
-                      <div className="max-w-2xl space-y-3">
-                        <span className="portfolio-chip w-fit">QR CODE STUDIO</span>
-                        <div className="flex items-start gap-3">
-                          <div className="studio-icon-shell h-13 w-13 shrink-0 animate-float-soft rounded-[1.15rem]">
-                            <LocalIcon name="qr" className="h-6 w-6 text-primary" />
-                          </div>
-                          <div>
-                            <h1 className="font-glancyr700 text-[2.2rem] uppercase leading-[0.9] tracking-tight text-foreground xl:text-[2.45rem]">
-                              {t({ pt: "Gerador", en: "Generator", es: "Generador" })}
-                              <br />
-                              QR Code
-                            </h1>
-                            <p className="mt-2 max-w-xl text-[12.5px] leading-relaxed text-muted-foreground sm:text-[13px]">{appDescription}</p>
-                          </div>
-                        </div>
-                      </div>
+    <div className="relative isolate flex min-h-dvh flex-col items-center sm:justify-center sm:p-6">
+      <NightCells />
 
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <GithubPopup />
-                        <LanguageSelector />
-                        <ThemeToggle />
-                      </div>
-                    </div>
+      <div className="flex w-full flex-1 flex-col max-sm:px-5 sm:max-w-xl sm:flex-none lg:max-w-5xl xl:max-w-[75rem]">
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:grid-rows-[auto_1fr] lg:gap-x-8 xl:min-h-[43rem] xl:grid-cols-[22.5rem_minmax(0,1fr)_24rem] xl:grid-rows-1 xl:gap-x-3">
+          <div className="space-y-4 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-0 xl:moldura xl:sticky xl:top-6 xl:self-start xl:p-4">
+            <GeneratorHeader onAbout={() => void about.abrir()} onPrepareAbout={about.preparar} />
+            <div className="grid grid-cols-3 gap-2">
+              <ActionButton icon={ScanLine} label={t({ pt: "Escanear", en: "Scan", es: "Escanear" })} onOpen={() => void scanner.abrir()} onPrepare={scanner.preparar} />
+              <ActionButton icon={LayoutGrid} label={t({ pt: "Tipos", en: "Types", es: "Tipos" })} onOpen={() => void settings.abrir()} onPrepare={settings.preparar} />
+              <ActionButton icon={History} label={t({ pt: "Histórico", en: "History", es: "Historial" })} onOpen={() => void history.abrir()} onPrepare={history.preparar} />
+            </div>
+            <TypeSelector ativo={tileFor(tipo, studio.tiposVisiveis)} visiveis={studio.tiposVisiveis} onChange={escolherTipo} />
+          </div>
 
-                    <div className="grid gap-2 sm:grid-cols-4">
-                      <QuickAction icon="scan" label="Scanner" onClick={openScanner} onIntent={warm(loadScanner)} />
-                      <QuickAction icon="palette" label={t({ pt: "Tipos", en: "Types", es: "Tipos" })} onClick={openSettings} onIntent={warm(loadSettings)} />
-                      <QuickAction icon="history" label={t({ pt: "Histórico", en: "History", es: "Historial" })} onClick={openHistory} onIntent={warm(loadHistory)} />
-                      <QuickAction icon="reset" label={t({ pt: "Resetar", en: "Reset", es: "Restablecer" })} onClick={generator.resetAppearanceCustomization} />
-                    </div>
-                  </div>
-                </PortfolioPanel>
-              </m.div>
+          <div className="flex min-w-0 flex-col pt-5 xl:gap-3 xl:pt-0">
+            <form
+              ref={formRef}
+              id={FORM_ID}
+              noValidate
+              className="scroll-my-24 lg:scroll-my-4 xl:moldura xl:p-5"
+              onSubmit={(event) => {
+                event.preventDefault()
+                studio.gerar()
+              }}
+            >
+              <div className="mb-5 hidden min-h-12 items-start justify-between gap-3 xl:flex">
+                <div className="min-w-0">
+                  <h2 className="truncate text-[2rem] leading-8 font-bold tracking-[-0.02em] text-tinta">{`${t(CONTENT_TYPE_META[tipo].short).toLocaleUpperCase(localeTag)}.`}</h2>
+                  <p className="mt-1 truncate font-mono text-xs text-muted-foreground">{t(CONTENT_TYPE_META[tipo].description)}</p>
+                </div>
+                {clearButton("-mt-1 -mr-2 shrink-0")}
+              </div>
+              <div key={tipo === "whatsappGroup" ? "whatsapp" : tipo} className="animate-surge">
+                <ContentForm
+                  tipo={tipo}
+                  valores={conteudo}
+                  erro={studio.erro}
+                  siteUrl={siteUrl}
+                  onChange={studio.mudarConteudo}
+                  onTipoChange={studio.mudarTipo}
+                />
+              </div>
+              <div className={cn("flex items-center justify-end xl:hidden", tipo === "url" ? "h-6" : "h-10")}>{clearButton("")}</div>
+            </form>
 
-              <m.div {...panelMotion(1)}>
-                <PortfolioPanel innerClassName="p-4 sm:p-5">
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="portfolio-kicker text-muted-foreground">{t({ pt: "Tipo de conteúdo", en: "Content type", es: "Tipo de contenido" })}</p>
-                        <h2 className="mt-1.5 font-glancyr700 text-[1.18rem] uppercase leading-none tracking-tight text-foreground">
-                          {t({ pt: "Escolha o formato", en: "Choose the format", es: "Elige el formato" })}
-                        </h2>
-                      </div>
-                      <Badge variant="outline" className="gap-1.5 text-[11px]">
-                        <LocalIcon name="sparkles" className="h-3 w-3" />
-                        {qrState.tiposVisiveis.length} {t({ pt: "ativos", en: "active", es: "activos" })}
-                      </Badge>
-                    </div>
-
-                    <TypeSelector tipoAtivo={qrState.tipoConteudoAtivo} onTipoChange={generator.handleContentTypeChange} tiposVisiveis={qrState.tiposVisiveis} />
-                  </div>
-                </PortfolioPanel>
-              </m.div>
-
-              <m.div {...panelMotion(2)}>
-                <PortfolioPanel innerClassName="p-4 sm:p-5">
-                  <form
-                    noValidate
-                    className="space-y-3"
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      generator.handleGenerateQRCode()
-                    }}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="portfolio-kicker text-muted-foreground">{t({ pt: "Conteúdo", en: "Content", es: "Contenido" })}</p>
-                        <h2 className="mt-1.5 font-glancyr700 text-[1.18rem] uppercase leading-none tracking-tight text-foreground">
-                          {t({ pt: "Dados do QR Code", en: "QR code data", es: "Datos del código QR" })}
-                        </h2>
-                      </div>
-                      <Badge variant="secondary" className="gap-1.5 text-[11px]">
-                        <LocalIcon name="settings" className="h-3 w-3" />
-                        {t(CONTENT_TYPE_META[qrState.tipoConteudoAtivo].short)}
-                      </Badge>
-                    </div>
-
-                    <div className="studio-tile">
-                      <ContentForm tipo={qrState.tipoConteudoAtivo} valores={qrState} onChange={qrState.updateField} isMobile={false} />
-                    </div>
-
-                    <Separator />
-
-                    <Button type="submit" className="h-10 w-full gap-2.5">
-                      <span className="studio-icon-shell h-6 w-6 rounded-full border-white/10 bg-white/10 dark:border-dark-5/30 dark:bg-dark-4/10">
-                        <LocalIcon name="qr" className="h-3.5 w-3.5 text-current" />
-                      </span>
-                      {t({ pt: "Gerar QR Code", en: "Generate QR code", es: "Generar código QR" })}
-                    </Button>
-                  </form>
-                </PortfolioPanel>
-              </m.div>
+            <div className="border-t border-border pt-4 pb-4 lg:pb-0 xl:moldura xl:flex-1 xl:p-5">
+              <StylePanel studio={studio} exemplo={siteUrl} onReset={() => pedirReset("appearance")} />
             </div>
 
-            <div className="grid content-start gap-3 self-start">
-              <m.div {...panelMotion(3)}>
-                <PortfolioPanel innerClassName="p-4 sm:p-5">
-                  <QrPreview {...previewProps} isMobile={false} />
-                </PortfolioPanel>
-              </m.div>
-
-              <m.div {...panelMotion(4)}>
-                <PortfolioPanel innerClassName="p-4 sm:p-5">
-                  <StylePanel
-                    valores={qrState}
-                    onChange={qrState.updateField}
-                    onReset={generator.resetAppearanceCustomization}
-                    onLogoUpload={generator.handleLogoUpload}
-                    onBackgroundImageUpload={generator.handleBackgroundImageUpload}
-                    onRemoveBackgroundImage={generator.removeBackgroundImageFile}
-                    fileInputRef={generator.fileInputRef}
-                    backgroundImageInputRef={generator.backgroundImageInputRef}
-                    visualTemplates={qrState.templatesVisuais}
-                    onSaveVisualTemplate={generator.saveVisualTemplate}
-                    onApplyVisualTemplate={generator.applyVisualTemplate}
-                    onDeleteVisualTemplate={generator.deleteVisualTemplate}
-                  />
-                </PortfolioPanel>
-              </m.div>
+            <div
+              className={cn(
+                "-mx-5 mt-auto px-5 pt-1 pb-5 sm:-mx-6 sm:px-6 lg:hidden",
+                chamarGerar && "sticky bottom-0 z-30 border-t border-border bg-background pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+              )}
+            >
+              <Button type="submit" form={FORM_ID} variant={chamarGerar ? "primary" : "outline"} size="lg" className="w-full">
+                <QrCode />
+                {t({ pt: "Gerar QR Code", en: "Generate QR code", es: "Generar código QR" })}
+              </Button>
             </div>
           </div>
 
-          <m.footer
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.5, duration: 0.4 }}
-            className="flex items-center justify-center gap-2.5 py-1 text-center text-[11px] text-muted-foreground"
-          >
-            <img src="/portfolio/images/github.svg" alt="" className="h-3 w-3 object-contain opacity-60 invert dark:invert-0" />
-            <span>
-              {t({ pt: "Feito por", en: "Made by", es: "Hecho por" })}{" "}
-              <a
-                href="https://lucas-lima.vercel.app"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-primary transition-colors hover:text-primary/80"
-              >
-                Lucas Lima
-              </a>
-            </span>
-          </m.footer>
+          <div ref={outputRef} className={cn("scroll-mt-4 pt-4 pb-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:py-0 xl:col-start-3 xl:row-span-1", !gerado && "hidden")}>
+            <div className="lg:sticky lg:top-6 xl:h-[clamp(34rem,calc(100dvh-3rem),43.875rem)]">
+              <OutputPanel studio={studio} formId={FORM_ID} onComecarDeNovo={() => pedirReset("all")} />
+            </div>
+          </div>
         </div>
+        <p role="status" className="sr-only">
+          {vez ? `${generatedNotice}${vez % 2 ? "" : "\u00a0"}` : ""}
+        </p>
+
+        <footer className="mt-auto border-t border-border py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:border-t-0 sm:pt-6 sm:pb-0">
+          <p className="text-center font-mono text-xs text-muted-foreground">
+            {t({ pt: "Feito com", en: "Made with", es: "Hecho con" })} <span aria-hidden>❤️</span>
+            <span className="sr-only">{t({ pt: "amor", en: "love", es: "amor" })}</span> {t({ pt: "por", en: "by", es: "por" })}{" "}
+            <a
+              href={LINKS.portfolio}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="foco relative rounded-xs border-b border-border pb-0.5 text-foreground transition-colors after:absolute after:-inset-x-2 after:-inset-y-3 hover:border-foreground hover:text-tinta"
+            >
+              {AUTHOR_NAME}
+            </a>
+          </p>
+        </footer>
       </div>
 
-      {overlays}
-    </>
+      {scanner.Panel ? (
+        <PanelBoundary onClose={() => scanner.setAberto(false)}>
+          <scanner.Panel aberto={scanner.aberto} onAbertoChange={scanner.setAberto} aba={aba} onAbaChange={setAba} onUsarConteudo={usarLeitura} />
+        </PanelBoundary>
+      ) : null}
+      {history.Panel ? (
+        <PanelBoundary onClose={() => history.setAberto(false)}>
+          <history.Panel
+            aberto={history.aberto}
+            onAbertoChange={history.setAberto}
+            historico={studio.historico}
+            onLoadFromHistory={studio.usarDoHistorico}
+            onClearHistory={studio.limparHistorico}
+            onToggleFavorite={studio.alternarFavorito}
+            onUpdateTags={studio.salvarEtiquetas}
+            onRemoveFromHistory={studio.apagarDoHistorico}
+          />
+        </PanelBoundary>
+      ) : null}
+      {settings.Panel ? (
+        <PanelBoundary onClose={() => settings.setAberto(false)}>
+          <settings.Panel
+            aberto={settings.aberto}
+            onAbertoChange={settings.setAberto}
+            tiposVisiveis={studio.tiposVisiveis}
+            onTiposVisiveisChange={studio.mudarTiposVisiveis}
+          />
+        </PanelBoundary>
+      ) : null}
+      {about.Panel ? (
+        <PanelBoundary onClose={() => about.setAberto(false)}>
+          <about.Panel aberto={about.aberto} onAbertoChange={about.setAberto} />
+        </PanelBoundary>
+      ) : null}
+      {reset.Panel ? (
+        <PanelBoundary onClose={() => reset.setAberto(false)}>
+          <reset.Panel aberto={reset.aberto} onAbertoChange={reset.setAberto} onConfirmar={confirmarReset} tipo={tipoReset} />
+        </PanelBoundary>
+      ) : null}
+    </div>
   )
 }

@@ -1,9 +1,7 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react"
-import { LOCALE_TAGS, isAppLanguage, type AppLanguage, type TranslationValue } from "@/lib/i18n"
-
-export type { AppLanguage, TranslationValue } from "@/lib/i18n"
+import { LANGUAGE_KEY, LOCALE_TAGS, detectLanguage, type AppLanguage, type TranslationValue } from "@/lib/i18n"
 
 interface LanguageContextValue {
   language: AppLanguage
@@ -12,51 +10,50 @@ interface LanguageContextValue {
   t: (value: TranslationValue) => string
 }
 
-const STORAGE_KEY = "qrCodeLanguage"
-const CHANGE_EVENT = "qrcode:language-change"
-
-let memoryLanguage: AppLanguage | null = null
-
 const LanguageContext = createContext<LanguageContextValue | null>(null)
+const listeners = new Set<() => void>()
+
+let current: AppLanguage | null = null
 
 function getSnapshot(): AppLanguage {
-  if (memoryLanguage) {
-    return memoryLanguage
-  }
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY)
-    if (isAppLanguage(stored)) {
-      return stored
-    }
-  } catch {}
-  return "pt"
+  current ??= detectLanguage()
+  return current
 }
 
 function getServerSnapshot(): AppLanguage {
   return "pt"
 }
 
-function subscribe(onChange: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) {
-      memoryLanguage = null
-      onChange()
-    }
+function notify() {
+  listeners.forEach((listener) => listener())
+}
+
+function onStorage(event: StorageEvent) {
+  if (event.key === LANGUAGE_KEY || event.key === null) {
+    current = null
+    notify()
   }
-  window.addEventListener("storage", onStorage)
-  window.addEventListener(CHANGE_EVENT, onChange)
+}
+
+function subscribe(listener: () => void) {
+  if (listeners.size === 0) {
+    window.addEventListener("storage", onStorage)
+  }
+  listeners.add(listener)
   return () => {
-    window.removeEventListener("storage", onStorage)
-    window.removeEventListener(CHANGE_EVENT, onChange)
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      window.removeEventListener("storage", onStorage)
+    }
   }
 }
 
 function setLanguage(language: AppLanguage) {
-  memoryLanguage = language
+  current = language
   try {
-    window.localStorage.setItem(STORAGE_KEY, language)
+    window.localStorage.setItem(LANGUAGE_KEY, language)
   } catch {}
-  window.dispatchEvent(new Event(CHANGE_EVENT))
+  notify()
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {

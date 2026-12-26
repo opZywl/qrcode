@@ -48,6 +48,28 @@ function isSameOrigin(request: NextRequest): boolean {
   }
 }
 
+async function readLimitedBody(request: NextRequest): Promise<string | null> {
+  const reader = request.body?.getReader()
+  if (!reader) {
+    return ""
+  }
+  const decoder = new TextDecoder()
+  let size = 0
+  let text = ""
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) {
+      return text + decoder.decode()
+    }
+    size += value.byteLength
+    if (size > MAX_BODY_BYTES) {
+      void reader.cancel().catch(() => undefined)
+      return null
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+}
+
 async function sendToDiscord(webhook: string, body: unknown): Promise<void> {
   try {
     const response = await fetch(webhook, {
@@ -78,8 +100,8 @@ export async function POST(request: NextRequest) {
 
   let raw: unknown
   try {
-    const text = await request.text()
-    if (text.length > MAX_BODY_BYTES) {
+    const text = await readLimitedBody(request)
+    if (text === null) {
       return new NextResponse(null, { status: 413 })
     }
     raw = JSON.parse(text)

@@ -8,6 +8,7 @@ import {
   sanitizeTemplates,
   sanitizeVisibleTypes,
 } from "./storage"
+import { SIZE_RANGE } from "./types"
 
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 
@@ -29,7 +30,7 @@ describe("sanitizeHistoryEntry", () => {
     expect(entry).toMatchObject({
       corFrente: "#000000",
       corFundo: "#ABCDEF",
-      tamanho: 1000,
+      tamanho: SIZE_RANGE.max,
       nivel: "H",
       margem: 0,
       tags: ["x", "y"],

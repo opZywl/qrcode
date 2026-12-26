@@ -1,1 +1,1 @@
-QR Code Studio: gerador de QR Code personalizado
+Gerador QR Code ¥$: um QR Code pronto, com a leitura testada, ao lado do título

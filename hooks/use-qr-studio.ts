@@ -1,0 +1,520 @@
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
+import { useLanguage } from "@/components/language-provider"
+import { fieldId, type ChangeContentField } from "@/components/qr-code/content/fields"
+import { undoAction } from "@/components/ui/undo-action"
+import { changeLibrary, useQrLibrary } from "@/hooks/use-qr-library"
+import { toast } from "@/hooks/use-toast"
+import type { TranslationValue } from "@/lib/i18n"
+import { MESSAGES } from "@/lib/messages"
+import { BACKGROUND_LIMITS, ImageReadFailure, LOGO_LIMITS, readImageFile } from "@/lib/qr/image"
+import type { PersistStatus, QrLibrary } from "@/lib/qr/library"
+import { appearanceFrom, visualFrom } from "@/lib/qr/look"
+import { strongestLevel, usableLevel } from "@/lib/qr/matrix"
+import { buildQrEventPayload, type QrEventPayload } from "@/lib/qr/monitoring"
+import { QR_BYTE_CAPACITY, buildQrPayload, utf8Length } from "@/lib/qr/payload"
+import { PAYLOAD_ERROR_MESSAGES } from "@/lib/qr/payload-messages"
+import { formFromScan } from "@/lib/qr/scan-form"
+import { FAVORITE_LIMIT, TEMPLATE_LIMIT, createId, normalizeTags } from "@/lib/qr/storage"
+import {
+  contentFromEntry,
+  livePayload,
+  longestTextField,
+  putBack,
+  recordGeneration,
+  stageCode,
+  syncVisual,
+  tileFor,
+  toggleFavorite,
+  visualFromEntry,
+  withVisibleType,
+  type Clock,
+  type GeneratedCode,
+} from "@/lib/qr/studio"
+import {
+  DEFAULT_APPEARANCE,
+  DEFAULT_CONTENT,
+  contentDefaultsFor,
+  pickContentFields,
+  type EntradaQRCode,
+  type QrAppearance,
+  type QrContentFields,
+  type TipoConteudoQR,
+  type VisualTemplateQRCode,
+} from "@/lib/qr/types"
+
+interface Draft {
+  tipo: TipoConteudoQR
+  conteudo: QrContentFields
+  aparencia: QrAppearance
+  gerado: GeneratedCode | null
+  erro: { field: keyof QrContentFields; texto: TranslationValue } | null
+}
+
+type UploadKind = "logo" | "fundo"
+
+const SYNC_DELAY_MS = 700
+const PHONE_QUERY = "(max-width: 767px)"
+const INITIAL_DRAFT: Draft = {
+  tipo: "url",
+  conteudo: DEFAULT_CONTENT,
+  aparencia: DEFAULT_APPEARANCE,
+  gerado: null,
+  erro: null,
+}
+
+function clock(): Clock {
+  return { agora: Date.now(), novoId: createId }
+}
+
+function reportGenerated(payload: QrEventPayload) {
+  try {
+    void fetch("/api/qr-events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      keepalive: true,
+      credentials: "same-origin",
+    }).catch(() => undefined)
+  } catch {}
+}
+
+export function useQrStudio(siteUrl: string) {
+  const { t, language } = useLanguage()
+  const library = useQrLibrary()
+  const [draft, setDraft] = useState<Draft>(INITIAL_DRAFT)
+  const [enviando, setEnviando] = useState<Record<UploadKind, boolean>>({ logo: false, fundo: false })
+  const avisosDados = useRef(new Set<PersistStatus>())
+  const pedidos = useRef<Record<UploadKind, number>>({ logo: 0, fundo: 0 })
+  const vezes = useRef(0)
+
+  const { aparencia, conteudo, gerado } = draft
+  const tipo = tileFor(draft.tipo, library.tiposVisiveis) ? draft.tipo : library.tiposVisiveis[0]
+  const geradoId = gerado?.id
+  const valorGerado = gerado?.valor
+
+  const visual = useMemo(() => {
+    const look = visualFrom(aparencia)
+    return valorGerado ? { ...look, nivel: usableLevel(valorGerado, look.nivel) } : look
+  }, [aparencia, valorGerado])
+
+  const conteudoAdiado = useDeferredValue(conteudo)
+  const vivo = useMemo(() => livePayload(tipo, conteudoAdiado, { language, siteUrl }), [conteudoAdiado, language, siteUrl, tipo])
+  const { estado, valor } = stageCode(gerado, tipo, conteudo, vivo, siteUrl)
+  const palco = useMemo(() => ({ estado, valor }), [estado, valor])
+
+  const erro = useMemo(() => draft.erro && { field: draft.erro.field, message: t(draft.erro.texto) }, [draft.erro, t])
+
+  const avisarFalha = useCallback(
+    (status: PersistStatus) => {
+      if (status === "saved" || avisosDados.current.has(status)) {
+        return
+      }
+      avisosDados.current.add(status)
+      toast({
+        variant: status === "failed" ? "destructive" : "default",
+        title: t(MESSAGES.storageTitle),
+        description: t(status === "failed" ? MESSAGES.storageFailed : MESSAGES.storageWithoutImages),
+      })
+    },
+    [t],
+  )
+
+  const salvar = useCallback(
+    (change: (current: QrLibrary) => QrLibrary) => {
+      const { status } = changeLibrary((current) => ({ library: change(current), result: undefined }))
+      avisarFalha(status)
+      return status
+    },
+    [avisarFalha],
+  )
+
+  useEffect(() => {
+    if (draft.erro) {
+      document.getElementById(fieldId(draft.erro.field))?.focus()
+    }
+  }, [draft.erro])
+
+  useEffect(() => {
+    if (!geradoId || estado !== "pronto") {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      const { status, result } = changeLibrary((current) => {
+        const synced = syncVisual(current.historico, geradoId, visual, clock())
+        return {
+          library: synced.historico === current.historico ? current : { ...current, historico: synced.historico },
+          result: synced.id,
+        }
+      })
+      avisarFalha(status)
+      if (result !== geradoId) {
+        setDraft((current) =>
+          current.gerado?.id === geradoId ? { ...current, gerado: { ...current.gerado, id: result } } : current,
+        )
+      }
+    }, SYNC_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [avisarFalha, estado, geradoId, visual])
+
+  const mudarConteudo = useCallback<ChangeContentField>((field, value) => {
+    setDraft((current) => ({ ...current, conteudo: { ...current.conteudo, [field]: value }, erro: null }))
+  }, [])
+
+  const mudarTipo = useCallback((next: TipoConteudoQR) => {
+    setDraft((current) => ({ ...current, tipo: next, erro: null }))
+  }, [])
+
+  const cancelarEnvio = useCallback((kind: UploadKind) => {
+    pedidos.current[kind] += 1
+    setEnviando((current) => (current[kind] ? { ...current, [kind]: false } : current))
+  }, [])
+
+  const cancelarEnvios = useCallback(() => {
+    cancelarEnvio("logo")
+    cancelarEnvio("fundo")
+  }, [cancelarEnvio])
+
+  const mudarAparencia = useCallback(
+    (patch: Partial<QrAppearance>) => {
+      if (patch.logoDataUri === "" || patch.habilitarCustomizacaoLogo === false) {
+        cancelarEnvio("logo")
+      }
+      if (patch.imagemFundo === "" || patch.habilitarCustomizacaoFundo === false) {
+        cancelarEnvio("fundo")
+      }
+      setDraft((current) => ({ ...current, aparencia: { ...current.aparencia, ...patch } }))
+    },
+    [cancelarEnvio],
+  )
+
+  const gerar = useCallback(() => {
+    const result = buildQrPayload(tipo, conteudo, { language, siteUrl })
+    if (!result.ok) {
+      setDraft((current) => ({ ...current, erro: { field: result.field, texto: PAYLOAD_ERROR_MESSAGES[result.error] } }))
+      return
+    }
+    if (!strongestLevel(result.value)) {
+      setDraft((current) => ({
+        ...current,
+        erro: { field: longestTextField(tipo, conteudo), texto: MESSAGES.payloadTooLong(utf8Length(result.value), QR_BYTE_CAPACITY.L) },
+      }))
+      return
+    }
+
+    const nivel = usableLevel(result.value, aparencia.nivelCorrecaoErro)
+    const usado: QrContentFields = tipo === "url" ? { ...conteudo, inputUrl: result.value } : conteudo
+    const { status, result: entrada } = changeLibrary((current) => {
+      const recorded = recordGeneration(
+        current.historico,
+        { tipo, valor: result.value, rotulo: result.label, conteudo: usado, visual: { ...visualFrom(aparencia), nivel } },
+        clock(),
+      )
+      return { library: { ...current, historico: recorded.historico }, result: recorded.entrada }
+    })
+
+    vezes.current += 1
+    setDraft((current) => ({
+      ...current,
+      tipo,
+      conteudo: usado,
+      aparencia: { ...current.aparencia, nivelCorrecaoErro: nivel },
+      erro: null,
+      gerado: {
+        id: entrada.id,
+        tipo,
+        valor: result.value,
+        conteudo: pickContentFields(tipo, usado),
+        vez: vezes.current,
+      },
+    }))
+
+    if (nivel !== aparencia.nivelCorrecaoErro) {
+      toast({ title: t(MESSAGES.levelLoweredTitle), description: t(MESSAGES.levelLowered(nivel)) })
+    }
+    avisarFalha(status)
+    reportGenerated(buildQrEventPayload(entrada, language, window.matchMedia(PHONE_QUERY).matches ? "mobile" : "desktop"))
+  }, [aparencia, avisarFalha, conteudo, language, siteUrl, t, tipo])
+
+  const limparConteudo = useCallback(() => {
+    setDraft((current) => ({
+      ...current,
+      conteudo: { ...current.conteudo, ...contentDefaultsFor(tipo) },
+      gerado: null,
+      erro: null,
+    }))
+    toast({ title: t(MESSAGES.contentClearedTitle) })
+  }, [t, tipo])
+
+  const tirarImagem = useCallback(
+    (kind: UploadKind) => {
+      const imagem = kind === "logo" ? aparencia.logoDataUri : aparencia.imagemFundo
+      const mostrar = (href: string) =>
+        mudarAparencia(
+          kind === "logo" ? { logoDataUri: href, habilitarCustomizacaoLogo: !!href } : { imagemFundo: href, habilitarCustomizacaoFundo: !!href },
+        )
+      mostrar("")
+      if (imagem) {
+        toast({ title: t(MESSAGES.imageRemovedTitle), action: undoAction(t(MESSAGES.undo), () => mostrar(imagem)) })
+      }
+    },
+    [aparencia.imagemFundo, aparencia.logoDataUri, mudarAparencia, t],
+  )
+
+  const voltarAparencia = useCallback(() => {
+    cancelarEnvios()
+    setDraft((current) => ({ ...current, aparencia: DEFAULT_APPEARANCE }))
+    toast({ title: t(MESSAGES.appearanceResetTitle) })
+  }, [cancelarEnvios, t])
+
+  const comecarDeNovo = useCallback(() => {
+    cancelarEnvios()
+    setDraft({ ...INITIAL_DRAFT, tipo: library.tiposVisiveis[0] })
+    toast({ title: t(MESSAGES.allResetTitle) })
+  }, [cancelarEnvios, library.tiposVisiveis, t])
+
+  const usarTexto = useCallback(
+    (texto: string) => {
+      const lido = formFromScan(texto, { language, siteUrl })
+      setDraft((current) => ({
+        ...current,
+        tipo: lido.tipo,
+        conteudo: { ...current.conteudo, ...contentDefaultsFor(lido.tipo), ...lido.conteudo },
+        erro: null,
+      }))
+      salvar((current) => ({ ...current, tiposVisiveis: withVisibleType(lido.tipo, current.tiposVisiveis) }))
+    },
+    [language, salvar, siteUrl],
+  )
+
+  const usarDoHistorico = useCallback(
+    (entrada: EntradaQRCode) => {
+      const campos = pickContentFields(entrada.tipoConteudo, contentFromEntry(entrada))
+      cancelarEnvios()
+      vezes.current += 1
+      const vez = vezes.current
+      setDraft((current) => ({
+        tipo: entrada.tipoConteudo,
+        conteudo: { ...current.conteudo, ...campos },
+        aparencia: appearanceFrom(visualFromEntry(entrada)),
+        erro: null,
+        gerado: { id: entrada.id, tipo: entrada.tipoConteudo, valor: entrada.valorQR, conteudo: campos, vez },
+      }))
+      salvar((current) => ({ ...current, tiposVisiveis: withVisibleType(entrada.tipoConteudo, current.tiposVisiveis) }))
+      toast({ title: t(MESSAGES.historyLoadedTitle), description: t(MESSAGES.historyLoaded) })
+    },
+    [cancelarEnvios, salvar, t],
+  )
+
+  const limparHistorico = useCallback(
+    (manterFavoritos: boolean) => {
+      salvar((current) => ({ ...current, historico: manterFavoritos ? current.historico.filter((entry) => entry.favorite) : [] }))
+      toast({
+        title: t(MESSAGES.historyClearedTitle),
+        description: manterFavoritos ? t(MESSAGES.historyClearedKeepingFavorites) : undefined,
+      })
+    },
+    [salvar, t],
+  )
+
+  const alternarFavorito = useCallback(
+    (id: string) => {
+      const { status, result: cheio } = changeLibrary((current) => {
+        const entry = current.historico.find((item) => item.id === id)
+        const full = !entry?.favorite && current.historico.filter((item) => item.favorite).length >= FAVORITE_LIMIT
+        return !entry || full
+          ? { library: current, result: full }
+          : { library: { ...current, historico: toggleFavorite(current.historico, id) }, result: false }
+      })
+      avisarFalha(status)
+      if (cheio) {
+        toast({ variant: "destructive", title: t(MESSAGES.favoriteLimitTitle), description: t(MESSAGES.favoriteLimit(FAVORITE_LIMIT)) })
+      }
+    },
+    [avisarFalha, t],
+  )
+
+  const salvarEtiquetas = useCallback(
+    (id: string, tags: string[]) => {
+      salvar((current) => ({
+        ...current,
+        historico: current.historico.map((entry) => (entry.id === id ? { ...entry, tags: normalizeTags(tags) } : entry)),
+      }))
+    },
+    [salvar],
+  )
+
+  const apagarDoHistorico = useCallback(
+    (id: string): (() => void) | null => {
+      const { status, result: posicao } = changeLibrary((current) => ({
+        library: { ...current, historico: current.historico.filter((entry) => entry.id !== id) },
+        result: current.historico.findIndex((entry) => entry.id === id),
+      }))
+      avisarFalha(status)
+      const apagado = library.historico.find((entry) => entry.id === id)
+      if (!apagado || posicao < 0) {
+        return null
+      }
+      return () => {
+        salvar((current) => ({ ...current, historico: putBack(current.historico, apagado, posicao) }))
+      }
+    },
+    [avisarFalha, library.historico, salvar],
+  )
+
+  const mudarTiposVisiveis = useCallback(
+    (tipos: readonly TipoConteudoQR[]) => {
+      salvar((current) => ({ ...current, tiposVisiveis: tipos }))
+    },
+    [salvar],
+  )
+
+  const salvarModelo = useCallback(
+    (nome: string, id?: string): boolean => {
+      const { status, result: situacao } = changeLibrary((current) => {
+        const existing = id ? current.templatesVisuais.find((item) => item.id === id) : undefined
+        if (!existing && current.templatesVisuais.length >= TEMPLATE_LIMIT) {
+          return { library: current, result: "cheio" as const }
+        }
+        const agora = Date.now()
+        const usados = new Set(current.templatesVisuais.map((item) => item.name))
+        let numero = 1
+        while (usados.has(t(MESSAGES.templateName(numero)))) {
+          numero += 1
+        }
+        const modelo: VisualTemplateQRCode = {
+          ...visualFrom(aparencia),
+          id: existing?.id ?? createId(),
+          name: nome.trim().slice(0, 60) || existing?.name || t(MESSAGES.templateName(numero)),
+          createdAt: existing?.createdAt ?? agora,
+          updatedAt: agora,
+        }
+        const lista = existing
+          ? current.templatesVisuais.map((item) => (item.id === modelo.id ? modelo : item))
+          : [modelo, ...current.templatesVisuais]
+        return { library: { ...current, templatesVisuais: lista }, result: existing ? ("atualizado" as const) : ("salvo" as const) }
+      })
+      if (situacao === "cheio") {
+        toast({ variant: "destructive", title: t(MESSAGES.templateLimitTitle), description: t(MESSAGES.templateLimit(TEMPLATE_LIMIT)) })
+        return false
+      }
+      if (status === "failed") {
+        toast({ variant: "destructive", title: t(MESSAGES.storageTitle), description: t(MESSAGES.storageFailed) })
+      } else {
+        toast({
+          title: t(situacao === "salvo" ? MESSAGES.templateSavedTitle : MESSAGES.templateUpdatedTitle),
+          description: status === "saved" ? undefined : t(MESSAGES.storageWithoutImages),
+        })
+      }
+      return true
+    },
+    [aparencia, t],
+  )
+
+  const aplicarModelo = useCallback(
+    (modelo: VisualTemplateQRCode) => {
+      const anterior = aparencia
+      cancelarEnvios()
+      setDraft((current) => ({ ...current, aparencia: appearanceFrom(modelo) }))
+      toast({
+        title: t(MESSAGES.templateAppliedTitle),
+        description: modelo.name,
+        action: undoAction(t(MESSAGES.undo), () => setDraft((current) => ({ ...current, aparencia: anterior }))),
+      })
+    },
+    [aparencia, cancelarEnvios, t],
+  )
+
+  const apagarModelo = useCallback(
+    (id: string) => {
+      const posicao = library.templatesVisuais.findIndex((item) => item.id === id)
+      const modelo = library.templatesVisuais[posicao]
+      if (!modelo) {
+        return
+      }
+      salvar((current) => ({ ...current, templatesVisuais: current.templatesVisuais.filter((item) => item.id !== id) }))
+      toast({
+        title: t(MESSAGES.templateRemovedTitle),
+        description: modelo.name,
+        action: undoAction(t(MESSAGES.undo), () => {
+          salvar((current) => ({ ...current, templatesVisuais: putBack(current.templatesVisuais, modelo, posicao) }))
+        }),
+      })
+    },
+    [library.templatesVisuais, salvar, t],
+  )
+
+  const enviarImagem = useCallback(
+    async (kind: UploadKind, file: File) => {
+      pedidos.current[kind] += 1
+      const pedido = pedidos.current[kind]
+      const limits = kind === "logo" ? LOGO_LIMITS : BACKGROUND_LIMITS
+      setEnviando((current) => ({ ...current, [kind]: true }))
+      try {
+        const imagem = await readImageFile(file, limits)
+        if (pedido === pedidos.current[kind]) {
+          mudarAparencia(
+            kind === "logo"
+              ? { logoDataUri: imagem, habilitarCustomizacaoLogo: true }
+              : { imagemFundo: imagem, habilitarCustomizacaoFundo: true },
+          )
+        }
+      } catch (error) {
+        if (pedido === pedidos.current[kind]) {
+          const reason = error instanceof ImageReadFailure ? error.reason : "decode"
+          toast({
+            variant: "destructive",
+            title: t(MESSAGES.uploadErrorTitle),
+            description: t(
+              reason === "unsupported"
+                ? MESSAGES.uploadUnsupported
+                : reason === "tooLarge"
+                  ? MESSAGES.uploadTooLarge(Math.round(limits.maxBytes / (1024 * 1024)))
+                  : MESSAGES.uploadDecode,
+            ),
+          })
+        }
+      } finally {
+        if (pedido === pedidos.current[kind]) {
+          setEnviando((current) => ({ ...current, [kind]: false }))
+        }
+      }
+    },
+    [mudarAparencia, t],
+  )
+
+  return {
+    tipo,
+    conteudo,
+    aparencia,
+    visual,
+    gerado,
+    erro,
+    palco,
+    podeGerar: vivo !== null,
+    enviando,
+    historico: library.historico,
+    modelos: library.templatesVisuais,
+    tiposVisiveis: library.tiposVisiveis,
+    mudarConteudo,
+    mudarTipo,
+    mudarAparencia,
+    gerar,
+    limparConteudo,
+    voltarAparencia,
+    comecarDeNovo,
+    usarTexto,
+    usarDoHistorico,
+    limparHistorico,
+    alternarFavorito,
+    salvarEtiquetas,
+    apagarDoHistorico,
+    mudarTiposVisiveis,
+    salvarModelo,
+    aplicarModelo,
+    apagarModelo,
+    enviarImagem,
+    tirarImagem,
+  }
+}
+
+export type QrStudio = ReturnType<typeof useQrStudio>

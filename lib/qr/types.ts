@@ -45,12 +45,15 @@ export const FRAMES_WITH_CUSTOM_TEXT: readonly TipoFrame[] = [
   "decorativeBorder",
 ]
 
-export const FRAMES_WITH_TEXT_AREA: readonly TipoFrame[] = [
-  "textBottom",
-  "scanMeBottom",
-  "roundedBorderTextBottom",
-  "topBottomText",
-]
+export const DOT_SHAPES = ["square", "rounded", "dots"] as const
+export type FormatoPontos = (typeof DOT_SHAPES)[number]
+
+export const CORNER_SHAPES = ["square", "rounded", "circle"] as const
+export type FormatoCantos = (typeof CORNER_SHAPES)[number]
+
+export const SIZE_RANGE = { min: 50, max: 2000 } as const
+export const MARGIN_RANGE = { min: 0, max: 40 } as const
+export const FRAME_TEXT_MAX = 40
 
 export const APPSTORE_PLATFORMS = ["ios", "android", "ambos"] as const
 export type AppstorePlataforma = (typeof APPSTORE_PLATFORMS)[number]
@@ -64,9 +67,12 @@ export type ZoomTipo = (typeof MEETING_TYPES)[number]
 export const COUPON_TYPES = ["desconto", "frete", "produto"] as const
 export type CupomTipo = (typeof COUPON_TYPES)[number]
 
-export const ACCORDION_SECTIONS = ["appearance", "logo", "background", "frame", "templates"] as const
+export const PIX_KEY_CHOICES = ["auto", "cpf", "cnpj", "phone", "email", "evp"] as const
+export type PixTipoChave = (typeof PIX_KEY_CHOICES)[number]
 
-export const DEFAULT_VISIBLE_TYPES: TipoConteudoQR[] = [
+export const DEFAULT_VISIBLE_TYPES: readonly TipoConteudoQR[] = CONTENT_TYPES.filter((tipo) => tipo !== "whatsappGroup")
+
+export const LEGACY_DEFAULT_VISIBLE_TYPES: readonly TipoConteudoQR[] = [
   "url",
   "wifi",
   "whatsapp",
@@ -118,6 +124,7 @@ export interface QrContentFields {
   whatsappGroupMensagem: string
   telefonePara: string
   pixChave: string
+  pixTipoChave: PixTipoChave
   pixNome: string
   pixCidade: string
   pixValor: string
@@ -150,6 +157,9 @@ export interface QrContentFields {
 export interface QrAppearance {
   corFrente: string
   corFundo: string
+  corCantos: string
+  formatoPontos: FormatoPontos
+  formatoCantos: FormatoCantos
   tamanho: number
   nivelCorrecaoErro: NivelCorrecaoErro
   zonaQuieta: number
@@ -173,6 +183,9 @@ export interface EntradaQRCode extends Partial<QrContentFields> {
   tags?: string[]
   corFrente: string
   corFundo: string
+  corCantos?: string
+  formatoPontos?: FormatoPontos
+  formatoCantos?: FormatoCantos
   tamanho: number
   nivel: NivelCorrecaoErro
   margem: number
@@ -195,6 +208,9 @@ export interface VisualTemplateQRCode {
   updatedAt: number
   corFrente: string
   corFundo: string
+  corCantos?: string
+  formatoPontos?: FormatoPontos
+  formatoCantos?: FormatoCantos
   tamanho: number
   nivel: NivelCorrecaoErro
   margem: number
@@ -212,7 +228,10 @@ export interface VisualTemplateQRCode {
 export const DEFAULT_APPEARANCE: QrAppearance = {
   corFrente: "#000000",
   corFundo: "#FFFFFF",
-  tamanho: 256,
+  corCantos: "",
+  formatoPontos: "rounded",
+  formatoCantos: "rounded",
+  tamanho: 1024,
   nivelCorrecaoErro: "H",
   zonaQuieta: 4,
   logoDataUri: "",
@@ -265,6 +284,7 @@ export const DEFAULT_CONTENT: QrContentFields = {
   whatsappGroupMensagem: "",
   telefonePara: "",
   pixChave: "",
+  pixTipoChave: "auto",
   pixNome: "",
   pixCidade: "",
   pixValor: "",
@@ -327,7 +347,7 @@ export const CONTENT_FIELDS_BY_TYPE: Record<TipoConteudoQR, readonly (keyof QrCo
   whatsapp: ["whatsappPara", "whatsappMensagem"],
   whatsappGroup: ["whatsappGroupLink", "whatsappGroupMensagem"],
   phone: ["telefonePara"],
-  pix: ["pixChave", "pixNome", "pixCidade", "pixValor", "pixDescricao"],
+  pix: ["pixChave", "pixTipoChave", "pixNome", "pixCidade", "pixValor", "pixDescricao"],
   appstore: ["appstorePlataforma", "appstoreIosUrl", "appstoreAndroidUrl", "appstoreNome"],
   spotify: ["spotifyTipo", "spotifyUrl", "spotifyTitulo", "spotifyArtista"],
   zoom: ["zoomTipo", "zoomUrl", "zoomId", "zoomSenha", "zoomTitulo"],

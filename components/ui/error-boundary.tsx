@@ -3,7 +3,7 @@
 import { Component, type ReactNode } from "react"
 
 interface ErrorBoundaryProps {
-  fallback: ReactNode
+  fallback: ReactNode | ((tentarDeNovo: () => void) => ReactNode)
   resetKey?: string
   children: ReactNode
 }
@@ -24,7 +24,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return props.resetKey !== state.resetKey ? { failed: false, resetKey: props.resetKey } : null
   }
 
+  tentarDeNovo = () => this.setState({ failed: false })
+
   render() {
-    return this.state.failed ? this.props.fallback : this.props.children
+    const { children, fallback } = this.props
+    if (!this.state.failed) {
+      return children
+    }
+    return typeof fallback === "function" ? fallback(this.tentarDeNovo) : fallback
   }
 }

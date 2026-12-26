@@ -1,13 +1,23 @@
 import { LOCALE_TAGS, type AppLanguage } from "@/lib/i18n"
-import { buildPixPayload, type PixError } from "./pix"
-import type { CupomTipo, NivelCorrecaoErro, QrContentFields, TipoConteudoQR } from "./types"
-import { isValidEmail, normalizePhone, normalizeUrlInput, normalizeWhatsAppGroupLink, toHttpUrl } from "./url"
+import { readPhone, readWhatsApp, type PhoneProblem } from "./phone"
+import { buildPixPayload, pixDescriptionLimit, toPixText, type PixError } from "./pix"
+import { buildAppPageUrl, needsStore, readAndroidPackage, readAppleAppId } from "./stores"
+import { CONTENT_FIELDS_BY_TYPE, DEFAULT_CONTENT, type CupomTipo, type NivelCorrecaoErro, type QrContentFields, type TipoConteudoQR } from "./types"
+import { isBrokenHttpText, isValidEmail, normalizeUrlInput, normalizeWhatsAppGroupLink, toLinkUrl, withAsciiHost } from "./url"
 
 export type PayloadError =
   | "urlRequired"
+  | "urlInvalid"
   | "wifiSsidRequired"
+  | "wifiPasswordRequired"
+  | "wifiPasswordInvalid"
   | "vcardNameRequired"
-  | "eventRequired"
+  | "vcardPhoneInvalid"
+  | "vcardEmailInvalid"
+  | "vcardWebsiteInvalid"
+  | "eventTitleRequired"
+  | "eventDateRequired"
+  | "eventStartTimeRequired"
   | "eventDateInvalid"
   | "eventEndBeforeStart"
   | "emailRequired"
@@ -22,10 +32,15 @@ export type PayloadError =
   | "whatsappGroupInvalid"
   | "phoneRequired"
   | "phoneInvalid"
+  | "phoneLetters"
+  | "phoneAreaCode"
   | PixError
+  | "pixDescriptionTooLong"
   | "appstoreIosRequired"
   | "appstoreAndroidRequired"
   | "appstoreUrlInvalid"
+  | "appstoreIosOfficial"
+  | "appstoreAndroidOfficial"
   | "mediaUrlRequired"
   | "mediaUrlInvalid"
   | "meetingUrlRequired"
@@ -33,7 +48,14 @@ export type PayloadError =
   | "menuNameRequired"
   | "couponCodeRequired"
 
-export type PayloadResult = { ok: true; value: string; label: string } | { ok: false; error: PayloadError }
+type PayloadFailure = { ok: false; error: PayloadError; field: keyof QrContentFields }
+
+export type PayloadResult = { ok: true; value: string; label: string } | PayloadFailure
+
+export interface PayloadOptions {
+  language: AppLanguage
+  siteUrl: string
+}
 
 export const QR_BYTE_CAPACITY: Record<NivelCorrecaoErro, number> = {
   L: 2953,
@@ -103,6 +125,23 @@ export function fitsInQr(value: string, level: NivelCorrecaoErro): boolean {
   return utf8Length(value) <= QR_BYTE_CAPACITY[level]
 }
 
+function fail(error: PayloadError, field: keyof QrContentFields): PayloadFailure {
+  return { ok: false, error, field }
+}
+
+function phoneError(problem: PhoneProblem, required: PayloadError, invalid: PayloadError): PayloadError {
+  switch (problem) {
+    case "empty":
+      return required
+    case "letters":
+      return "phoneLetters"
+    case "areaCode":
+      return "phoneAreaCode"
+    case "invalid":
+      return invalid
+  }
+}
+
 export function escapeWifi(value: string): string {
   return value.replace(/([\\;,":])/g, "\\$1")
 }
@@ -156,19 +195,41 @@ function lines(entries: Array<string | false | null | undefined>): string {
   return entries.filter(Boolean).join("\n")
 }
 
+function buildUrl(fields: QrContentFields): PayloadResult {
+  const value = normalizeUrlInput(fields.inputUrl)
+  if (!value) {
+    return fail("urlRequired", "inputUrl")
+  }
+  if (isBrokenHttpText(value)) {
+    return fail("urlInvalid", "inputUrl")
+  }
+  return { ok: true, value: withAsciiHost(value), label: fields.inputUrl.trim() }
+}
+
+export function isValidWpaPassword(password: string): boolean {
+  const bytes = utf8Length(password)
+  return (bytes >= 8 && bytes <= 63) || /^[0-9a-f]{64}$/i.test(password)
+}
+
 function buildWifi(fields: QrContentFields): PayloadResult {
-  const ssid = fields.wifiSsid.trim()
-  if (!ssid) {
-    return { ok: false, error: "wifiSsidRequired" }
+  const ssid = fields.wifiSsid
+  if (!ssid.trim()) {
+    return fail("wifiSsidRequired", "wifiSsid")
   }
   let value = `WIFI:T:${fields.wifiEncriptacao};S:${escapeWifi(ssid)};`
   if (fields.wifiEncriptacao !== "nopass") {
+    if (!fields.wifiSenha) {
+      return fail("wifiPasswordRequired", "wifiSenha")
+    }
+    if (fields.wifiEncriptacao === "WPA" && !isValidWpaPassword(fields.wifiSenha)) {
+      return fail("wifiPasswordInvalid", "wifiSenha")
+    }
     value += `P:${escapeWifi(fields.wifiSenha)};`
   }
   if (fields.wifiOculto) {
     value += "H:true;"
   }
-  return { ok: true, value: `${value};`, label: ssid }
+  return { ok: true, value: `${value};`, label: ssid.trim() }
 }
 
 function buildVCard(fields: QrContentFields): PayloadResult {
@@ -176,14 +237,26 @@ function buildVCard(fields: QrContentFields): PayloadResult {
   const lastName = fields.vcardSobrenome.trim()
   const organization = fields.vcardOrganizacao.trim()
   if (!firstName && !lastName && !organization) {
-    return { ok: false, error: "vcardNameRequired" }
+    return fail("vcardNameRequired", "vcardNome")
+  }
+
+  const phone = readPhone(fields.vcardTelefone)
+  if (!phone.ok && phone.problem !== "empty") {
+    return fail(phoneError(phone.problem, "vcardPhoneInvalid", "vcardPhoneInvalid"), "vcardTelefone")
+  }
+  const email = fields.vcardEmail.trim()
+  if (email && !isValidEmail(email)) {
+    return fail("vcardEmailInvalid", "vcardEmail")
+  }
+  const website = fields.vcardWebsite.trim() ? toLinkUrl(fields.vcardWebsite) : null
+  if (fields.vcardWebsite.trim() && !website) {
+    return fail("vcardWebsiteInvalid", "vcardWebsite")
   }
 
   const fullName = `${firstName} ${lastName}`.trim() || organization
   const address = [fields.vcardEndereco, fields.vcardCidade, fields.vcardEstado, fields.vcardCep, fields.vcardPais].map(
     (part) => escapeText(part.trim()),
   )
-  const website = fields.vcardWebsite.trim() ? normalizeUrlInput(fields.vcardWebsite) : ""
 
   const value = lines([
     "BEGIN:VCARD",
@@ -192,9 +265,9 @@ function buildVCard(fields: QrContentFields): PayloadResult {
     `FN:${escapeText(fullName)}`,
     organization && `ORG:${escapeText(organization)}`,
     fields.vcardTitulo.trim() && `TITLE:${escapeText(fields.vcardTitulo.trim())}`,
-    fields.vcardTelefone.trim() && `TEL;TYPE=WORK,VOICE:${normalizePhone(fields.vcardTelefone)}`,
-    fields.vcardEmail.trim() && `EMAIL:${escapeText(fields.vcardEmail.trim())}`,
-    website && `URL:${website.replace(/\s+/g, "")}`,
+    phone.ok && `TEL;TYPE=WORK,VOICE:${phone.value}`,
+    email && `EMAIL:${escapeText(email)}`,
+    website && `URL:${website.pathname === "/" && !website.search && !website.hash ? website.origin : website.href}`,
     address.some(Boolean) && `ADR;TYPE=WORK:;;${address.join(";")}`,
     "END:VCARD",
   ])
@@ -204,14 +277,26 @@ function buildVCard(fields: QrContentFields): PayloadResult {
 
 function buildEvent(fields: QrContentFields): PayloadResult {
   const summary = fields.veventResumo.trim()
-  if (!summary || !fields.veventDataInicio.trim()) {
-    return { ok: false, error: "eventRequired" }
+  if (!summary) {
+    return fail("eventTitleRequired", "veventResumo")
+  }
+  if (!fields.veventDataInicio.trim()) {
+    return fail("eventDateRequired", "veventDataInicio")
   }
 
   const startDate = parseDateInput(fields.veventDataInicio)
+  if (!startDate) {
+    return fail("eventDateInvalid", "veventDataInicio")
+  }
   const endDate = fields.veventDataFim.trim() ? parseDateInput(fields.veventDataFim) : startDate
-  if (!startDate || !endDate) {
-    return { ok: false, error: "eventDateInvalid" }
+  if (!endDate) {
+    return fail("eventDateInvalid", "veventDataFim")
+  }
+  if (Date.UTC(endDate.year, endDate.month - 1, endDate.day) < Date.UTC(startDate.year, startDate.month - 1, startDate.day)) {
+    return fail("eventEndBeforeStart", "veventDataFim")
+  }
+  if (!fields.veventDiaTodo && fields.veventHoraFim.trim() && !fields.veventHoraInicio.trim()) {
+    return fail("eventStartTimeRequired", "veventHoraInicio")
   }
 
   const allDay = fields.veventDiaTodo || !fields.veventHoraInicio.trim()
@@ -221,16 +306,16 @@ function buildEvent(fields: QrContentFields): PayloadResult {
   if (allDay) {
     const start = new Date(Date.UTC(startDate.year, startDate.month - 1, startDate.day))
     const end = new Date(Date.UTC(endDate.year, endDate.month - 1, endDate.day + 1))
-    if (end <= start) {
-      return { ok: false, error: "eventEndBeforeStart" }
-    }
     dtStart = `DTSTART;VALUE=DATE:${formatUtcDate(start)}`
     dtEnd = `DTEND;VALUE=DATE:${formatUtcDate(end)}`
   } else {
     const startTime = parseTimeInput(fields.veventHoraInicio)
     const endTime = fields.veventHoraFim.trim() ? parseTimeInput(fields.veventHoraFim) : null
-    if (!startTime || (fields.veventHoraFim.trim() && !endTime)) {
-      return { ok: false, error: "eventDateInvalid" }
+    if (!startTime) {
+      return fail("eventDateInvalid", "veventHoraInicio")
+    }
+    if (fields.veventHoraFim.trim() && !endTime) {
+      return fail("eventDateInvalid", "veventHoraFim")
     }
 
     const start = new Date(startDate.year, startDate.month - 1, startDate.day, startTime.hours, startTime.minutes)
@@ -242,7 +327,7 @@ function buildEvent(fields: QrContentFields): PayloadResult {
         )
 
     if (end <= start) {
-      return { ok: false, error: "eventEndBeforeStart" }
+      return fail("eventEndBeforeStart", "veventHoraFim")
     }
     dtStart = `DTSTART:${formatUtcDateTime(start)}`
     dtEnd = `DTEND:${formatUtcDateTime(end)}`
@@ -264,10 +349,10 @@ function buildEvent(fields: QrContentFields): PayloadResult {
 function buildEmail(fields: QrContentFields): PayloadResult {
   const to = fields.emailPara.trim()
   if (!to) {
-    return { ok: false, error: "emailRequired" }
+    return fail("emailRequired", "emailPara")
   }
   if (!isValidEmail(to)) {
-    return { ok: false, error: "emailInvalid" }
+    return fail("emailInvalid", "emailPara")
   }
   const params = [
     fields.emailAssunto.trim() && `subject=${encodeURIComponent(fields.emailAssunto.trim())}`,
@@ -278,33 +363,59 @@ function buildEmail(fields: QrContentFields): PayloadResult {
 }
 
 function buildSms(fields: QrContentFields): PayloadResult {
-  if (!fields.smsPara.trim()) {
-    return { ok: false, error: "smsRequired" }
+  const phone = readPhone(fields.smsPara)
+  if (!phone.ok) {
+    return fail(phoneError(phone.problem, "smsRequired", "smsInvalid"), "smsPara")
   }
-  const number = normalizePhone(fields.smsPara)
-  if (number.replace("+", "").length < 3) {
-    return { ok: false, error: "smsInvalid" }
-  }
-  return { ok: true, value: `SMSTO:${number}:${fields.smsCorpo}`, label: fields.smsPara.trim() }
+  return { ok: true, value: `SMSTO:${phone.value}:${fields.smsCorpo}`, label: fields.smsPara.trim() }
 }
 
-function parseCoordinate(value: string, limit: number): number | null {
+function parseCoordinate(value: string, limit: number): string | null {
   const normalized = value.trim().replace(",", ".")
   if (!/^-?\d{1,3}(\.\d+)?$/.test(normalized)) {
     return null
   }
   const number = Number(normalized)
-  return Number.isFinite(number) && Math.abs(number) <= limit ? number : null
+  if (!Number.isFinite(number) || Math.abs(number) > limit) {
+    return null
+  }
+  const fixed = number.toFixed(6).replace(/\.?0+$/, "")
+  return fixed === "-0" ? "0" : fixed
+}
+
+export function splitCoordinates(text: string): { latitude: string; longitude: string } | null {
+  const value = text
+    .trim()
+    .replace(/^geo:/i, "")
+    .replace(/^\(|\)$/g, "")
+    .replace(/\u2212/g, "-")
+    .trim()
+  const match =
+    /^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(value) ??
+    /^(-?\d{1,3}(?:[.,]\d+)?)(?:\s*;\s*|,?\s+)(-?\d{1,3}(?:[.,]\d+)?)$/.exec(value)
+  if (!match || /^-?\d{1,3},\d+$/.test(value)) {
+    return null
+  }
+  return { latitude: match[1].replace(",", "."), longitude: match[2].replace(",", ".") }
 }
 
 function buildGeo(fields: QrContentFields): PayloadResult {
-  if (!fields.geoLatitude.trim() || !fields.geoLongitude.trim()) {
-    return { ok: false, error: "geoRequired" }
+  const pair = fields.geoLongitude.trim() ? null : splitCoordinates(fields.geoLatitude)
+  const latitudeText = pair?.latitude ?? fields.geoLatitude
+  const longitudeText = pair?.longitude ?? fields.geoLongitude
+  if (!latitudeText.trim()) {
+    return fail("geoRequired", "geoLatitude")
   }
-  const latitude = parseCoordinate(fields.geoLatitude, 90)
-  const longitude = parseCoordinate(fields.geoLongitude, 180)
-  if (latitude === null || longitude === null) {
-    return { ok: false, error: "geoInvalid" }
+  if (!longitudeText.trim()) {
+    return fail("geoRequired", "geoLongitude")
+  }
+  const latitude = parseCoordinate(latitudeText, 90)
+  if (latitude === null) {
+    return fail("geoInvalid", "geoLatitude")
+  }
+  const longitude = parseCoordinate(longitudeText, 180)
+  if (longitude === null) {
+    return fail("geoInvalid", "geoLongitude")
   }
   return {
     ok: true,
@@ -314,102 +425,113 @@ function buildGeo(fields: QrContentFields): PayloadResult {
 }
 
 function buildWhatsApp(fields: QrContentFields): PayloadResult {
-  if (!fields.whatsappPara.trim()) {
-    return { ok: false, error: "whatsappRequired" }
-  }
-  const digits = fields.whatsappPara.replace(/\D/g, "")
-  if (digits.length < 8 || digits.length > 15) {
-    return { ok: false, error: "whatsappInvalid" }
+  const phone = readWhatsApp(fields.whatsappPara)
+  if (!phone.ok) {
+    return fail(phoneError(phone.problem, "whatsappRequired", "whatsappInvalid"), "whatsappPara")
   }
   const message = fields.whatsappMensagem.trim() ? `?text=${encodeURIComponent(fields.whatsappMensagem)}` : ""
-  return { ok: true, value: `https://wa.me/${digits}${message}`, label: fields.whatsappPara.trim() }
+  return { ok: true, value: `https://wa.me/${phone.value.slice(1)}${message}`, label: fields.whatsappPara.trim() }
 }
 
 function buildWhatsAppGroup(fields: QrContentFields): PayloadResult {
   if (!fields.whatsappGroupLink.trim()) {
-    return { ok: false, error: "whatsappGroupRequired" }
+    return fail("whatsappGroupRequired", "whatsappGroupLink")
   }
   const link = normalizeWhatsAppGroupLink(fields.whatsappGroupLink)
   if (!link) {
-    return { ok: false, error: "whatsappGroupInvalid" }
+    return fail("whatsappGroupInvalid", "whatsappGroupLink")
   }
   return { ok: true, value: link, label: link }
 }
 
 function buildPhone(fields: QrContentFields): PayloadResult {
-  if (!fields.telefonePara.trim()) {
-    return { ok: false, error: "phoneRequired" }
+  const phone = readPhone(fields.telefonePara)
+  if (!phone.ok) {
+    return fail(phoneError(phone.problem, "phoneRequired", "phoneInvalid"), "telefonePara")
   }
-  const number = normalizePhone(fields.telefonePara)
-  if (number.replace("+", "").length < 3) {
-    return { ok: false, error: "phoneInvalid" }
+  return { ok: true, value: `tel:${phone.value.replace(/#/g, "%23")}`, label: fields.telefonePara.trim() }
+}
+
+function pixErrorField(error: PixError): keyof QrContentFields {
+  switch (error) {
+    case "pixNameRequired":
+      return "pixNome"
+    case "pixCityRequired":
+      return "pixCidade"
+    case "pixAmountInvalid":
+      return "pixValor"
+    case "pixKeyAmbiguous":
+      return "pixTipoChave"
+    default:
+      return "pixChave"
   }
-  return { ok: true, value: `tel:${number}`, label: fields.telefonePara.trim() }
 }
 
 function buildPix(fields: QrContentFields): PayloadResult {
   const result = buildPixPayload({
     key: fields.pixChave,
+    keyType: fields.pixTipoChave,
     name: fields.pixNome,
     city: fields.pixCidade,
     amount: fields.pixValor,
     description: fields.pixDescricao,
   })
   if (!result.ok) {
-    return result
+    return fail(result.error, pixErrorField(result.error))
+  }
+  if (toPixText(fields.pixDescricao).length > pixDescriptionLimit(result.key)) {
+    return fail("pixDescriptionTooLong", "pixDescricao")
   }
   return { ok: true, value: result.payload, label: fields.pixChave.trim() }
 }
 
-function buildAppStore(fields: QrContentFields): PayloadResult {
-  const needsIos = fields.appstorePlataforma !== "android"
-  const needsAndroid = fields.appstorePlataforma !== "ios"
+function buildAppStore(fields: QrContentFields, siteUrl: string): PayloadResult {
+  const needsIos = needsStore(fields.appstorePlataforma, "ios")
+  const needsAndroid = needsStore(fields.appstorePlataforma, "android")
 
   if (needsIos && !fields.appstoreIosUrl.trim()) {
-    return { ok: false, error: "appstoreIosRequired" }
+    return fail("appstoreIosRequired", "appstoreIosUrl")
   }
   if (needsAndroid && !fields.appstoreAndroidUrl.trim()) {
-    return { ok: false, error: "appstoreAndroidRequired" }
-  }
-
-  const ios = needsIos ? toHttpUrl(fields.appstoreIosUrl) : null
-  const android = needsAndroid ? toHttpUrl(fields.appstoreAndroidUrl) : null
-  if ((needsIos && !ios) || (needsAndroid && !android)) {
-    return { ok: false, error: "appstoreUrlInvalid" }
+    return fail("appstoreAndroidRequired", "appstoreAndroidUrl")
   }
 
   const label = fields.appstoreNome.trim() || "App"
-  if (fields.appstorePlataforma === "ios" && ios) {
-    return { ok: true, value: ios.href, label }
+  if (needsIos && needsAndroid) {
+    const appleId = readAppleAppId(fields.appstoreIosUrl)
+    if (!appleId) {
+      return fail("appstoreIosOfficial", "appstoreIosUrl")
+    }
+    const androidPackage = readAndroidPackage(fields.appstoreAndroidUrl)
+    if (!androidPackage) {
+      return fail("appstoreAndroidOfficial", "appstoreAndroidUrl")
+    }
+    return { ok: true, value: buildAppPageUrl(siteUrl, appleId, androidPackage), label }
   }
-  if (fields.appstorePlataforma === "android" && android) {
-    return { ok: true, value: android.href, label }
-  }
-  return {
-    ok: true,
-    value: `APP:${fields.appstoreNome.trim()}|iOS:${ios?.href ?? ""}|Android:${android?.href ?? ""}`,
-    label,
-  }
+
+  const field = needsIos ? "appstoreIosUrl" : "appstoreAndroidUrl"
+  const url = toLinkUrl(fields[field])
+  return url ? { ok: true, value: url.href, label } : fail("appstoreUrlInvalid", field)
 }
 
 function buildMedia(fields: QrContentFields): PayloadResult {
   if (!fields.spotifyUrl.trim()) {
-    return { ok: false, error: "mediaUrlRequired" }
+    return fail("mediaUrlRequired", "spotifyUrl")
   }
-  const url = toHttpUrl(fields.spotifyUrl)
+  const url = toLinkUrl(fields.spotifyUrl)
   if (!url) {
-    return { ok: false, error: "mediaUrlInvalid" }
+    return fail("mediaUrlInvalid", "spotifyUrl")
   }
   return { ok: true, value: url.href, label: fields.spotifyTitulo.trim() || url.href }
 }
 
 function buildMeeting(fields: QrContentFields): PayloadResult {
   if (!fields.zoomUrl.trim()) {
-    return { ok: false, error: "meetingUrlRequired" }
+    return fail("meetingUrlRequired", "zoomUrl")
   }
-  const url = toHttpUrl(fields.zoomUrl)
+  const url = toLinkUrl(fields.zoomUrl)
   if (!url) {
-    return { ok: false, error: "meetingUrlInvalid" }
+    return fail("meetingUrlInvalid", "zoomUrl")
   }
   return { ok: true, value: url.href, label: fields.zoomTitulo.trim() || url.href }
 }
@@ -417,7 +539,7 @@ function buildMeeting(fields: QrContentFields): PayloadResult {
 function buildMenu(fields: QrContentFields, language: AppLanguage): PayloadResult {
   const name = fields.menuNome.trim()
   if (!name) {
-    return { ok: false, error: "menuNameRequired" }
+    return fail("menuNameRequired", "menuNome")
   }
   const labels = TEXT_LABELS[language]
   const value = [
@@ -435,7 +557,7 @@ function buildMenu(fields: QrContentFields, language: AppLanguage): PayloadResul
 function buildCoupon(fields: QrContentFields, language: AppLanguage): PayloadResult {
   const code = fields.cupomCodigo.trim()
   if (!code) {
-    return { ok: false, error: "couponCodeRequired" }
+    return fail("couponCodeRequired", "cupomCodigo")
   }
   const labels = TEXT_LABELS[language]
   const validity = parseDateInput(fields.cupomValidade)
@@ -452,12 +574,10 @@ function buildCoupon(fields: QrContentFields, language: AppLanguage): PayloadRes
   return { ok: true, value, label: code }
 }
 
-export function buildQrPayload(tipo: TipoConteudoQR, fields: QrContentFields, language: AppLanguage = "pt"): PayloadResult {
+export function buildQrPayload(tipo: TipoConteudoQR, fields: QrContentFields, options: PayloadOptions): PayloadResult {
   switch (tipo) {
-    case "url": {
-      const value = normalizeUrlInput(fields.inputUrl)
-      return value ? { ok: true, value, label: fields.inputUrl.trim() } : { ok: false, error: "urlRequired" }
-    }
+    case "url":
+      return buildUrl(fields)
     case "wifi":
       return buildWifi(fields)
     case "vcard":
@@ -479,55 +599,18 @@ export function buildQrPayload(tipo: TipoConteudoQR, fields: QrContentFields, la
     case "pix":
       return buildPix(fields)
     case "appstore":
-      return buildAppStore(fields)
+      return buildAppStore(fields, options.siteUrl)
     case "spotify":
       return buildMedia(fields)
     case "zoom":
       return buildMeeting(fields)
     case "menu":
-      return buildMenu(fields, language)
+      return buildMenu(fields, options.language)
     case "cupom":
-      return buildCoupon(fields, language)
+      return buildCoupon(fields, options.language)
   }
 }
 
-export function hasRequiredContent(tipo: TipoConteudoQR, fields: QrContentFields): boolean {
-  switch (tipo) {
-    case "url":
-      return !!fields.inputUrl.trim()
-    case "wifi":
-      return !!fields.wifiSsid.trim()
-    case "vcard":
-      return !!(fields.vcardNome.trim() || fields.vcardSobrenome.trim() || fields.vcardOrganizacao.trim())
-    case "vevent":
-      return !!(fields.veventResumo.trim() && fields.veventDataInicio.trim())
-    case "email":
-      return !!fields.emailPara.trim()
-    case "sms":
-      return !!fields.smsPara.trim()
-    case "geo":
-      return !!(fields.geoLatitude.trim() && fields.geoLongitude.trim())
-    case "whatsapp":
-      return !!fields.whatsappPara.trim()
-    case "whatsappGroup":
-      return !!fields.whatsappGroupLink.trim()
-    case "phone":
-      return !!fields.telefonePara.trim()
-    case "pix":
-      return !!(fields.pixChave.trim() && fields.pixNome.trim() && fields.pixCidade.trim())
-    case "appstore":
-      return fields.appstorePlataforma === "ios"
-        ? !!fields.appstoreIosUrl.trim()
-        : fields.appstorePlataforma === "android"
-          ? !!fields.appstoreAndroidUrl.trim()
-          : !!(fields.appstoreIosUrl.trim() && fields.appstoreAndroidUrl.trim())
-    case "spotify":
-      return !!fields.spotifyUrl.trim()
-    case "zoom":
-      return !!fields.zoomUrl.trim()
-    case "menu":
-      return !!fields.menuNome.trim()
-    case "cupom":
-      return !!fields.cupomCodigo.trim()
-  }
+export function hasAnyContent(tipo: TipoConteudoQR, fields: QrContentFields): boolean {
+  return CONTENT_FIELDS_BY_TYPE[tipo].some((field) => fields[field] !== DEFAULT_CONTENT[field])
 }

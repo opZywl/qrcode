@@ -1,12 +1,20 @@
 import { fitsInQr } from "./payload"
 import {
   APPSTORE_PLATFORMS,
+  CORNER_SHAPES,
   COUPON_TYPES,
   DEFAULT_CONTENT,
+  DEFAULT_VISIBLE_TYPES,
+  DOT_SHAPES,
   ERROR_LEVELS,
+  FRAME_TEXT_MAX,
   FRAME_TYPES,
+  LEGACY_DEFAULT_VISIBLE_TYPES,
+  MARGIN_RANGE,
   MEDIA_TYPES,
   MEETING_TYPES,
+  PIX_KEY_CHOICES,
+  SIZE_RANGE,
   WIFI_ENCRYPTIONS,
   isContentType,
   type EntradaQRCode,
@@ -19,15 +27,18 @@ export const STORAGE_KEYS = {
   history: "qrCodeHistorico",
   templates: "qrCodeVisualTemplates",
   visibleTypes: "qr_visible_types",
+  visibleTypesVersion: "qrCodeTiposVersao",
   legacyVisibleTypes: "qrCodeTiposVisiveis",
+  images: "qrCodeImagens",
 } as const
 
 export const HISTORY_LIMIT = 24
+export const FAVORITE_LIMIT = 48
 export const TEMPLATE_LIMIT = 12
 export const MAX_TAGS = 8
 export const MAX_TAG_LENGTH = 24
 
-export type PersistStatus = "saved" | "savedWithoutImages" | "failed"
+export type ImageBook = Readonly<Record<string, string>>
 
 const MAX_IMAGE_DATA_URL_LENGTH = 3_500_000
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i
@@ -63,8 +74,18 @@ export function isSafeImageDataUrl(value: unknown): value is string {
   return typeof value === "string" && value.length <= MAX_IMAGE_DATA_URL_LENGTH && IMAGE_DATA_URL_RE.test(value)
 }
 
-function asImage(value: unknown): string | undefined {
-  return isSafeImageDataUrl(value) ? value : undefined
+function asImage(value: unknown, ref: unknown, images: ImageBook): string | undefined {
+  if (isSafeImageDataUrl(value)) {
+    return value
+  }
+  const stored = typeof ref === "string" && Object.hasOwn(images, ref) ? images[ref] : undefined
+  return isSafeImageDataUrl(stored) ? stored : undefined
+}
+
+export function sanitizeImageBook(raw: unknown): ImageBook {
+  return isRecord(raw)
+    ? Object.fromEntries(Object.entries(raw).filter((pair): pair is [string, string] => isSafeImageDataUrl(pair[1])))
+    : {}
 }
 
 export function createId(): string {
@@ -102,6 +123,9 @@ function sanitizeContentDetails(record: UnknownRecord): Partial<QrContentFields>
   if (details.wifiEncriptacao !== undefined) {
     details.wifiEncriptacao = asEnum(details.wifiEncriptacao, WIFI_ENCRYPTIONS, "WPA")
   }
+  if (details.pixTipoChave !== undefined) {
+    details.pixTipoChave = asEnum(details.pixTipoChave, PIX_KEY_CHOICES, "auto")
+  }
   if (details.appstorePlataforma !== undefined) {
     details.appstorePlataforma = asEnum(details.appstorePlataforma, APPSTORE_PLATFORMS, "ambos")
   }
@@ -118,7 +142,15 @@ function sanitizeContentDetails(record: UnknownRecord): Partial<QrContentFields>
   return details
 }
 
-export function sanitizeHistoryEntry(raw: unknown): EntradaQRCode | null {
+function sanitizeShapes(record: UnknownRecord) {
+  return {
+    corCantos: isSafeColor(record.corCantos) ? record.corCantos : undefined,
+    formatoPontos: asEnum(record.formatoPontos, DOT_SHAPES, "square"),
+    formatoCantos: asEnum(record.formatoCantos, CORNER_SHAPES, "square"),
+  }
+}
+
+export function sanitizeHistoryEntry(raw: unknown, images: ImageBook = {}): EntradaQRCode | null {
   if (!isRecord(raw) || !isContentType(raw.tipoConteudo)) {
     return null
   }
@@ -129,10 +161,10 @@ export function sanitizeHistoryEntry(raw: unknown): EntradaQRCode | null {
     return null
   }
 
-  const logoDataUri = asImage(raw.logoDataUri)
-  const imagemFundo = asImage(raw.imagemFundo)
+  const logoDataUri = asImage(raw.logoDataUri, raw.logoRef, images)
+  const imagemFundo = asImage(raw.imagemFundo, raw.fundoRef, images)
   const tipoFrameSelecionado = asEnum(raw.tipoFrameSelecionado, FRAME_TYPES, "none")
-  const textoFrame = asString(raw.textoFrame, 40)
+  const textoFrame = asString(raw.textoFrame, FRAME_TEXT_MAX)
 
   return {
     ...sanitizeContentDetails(raw),
@@ -144,9 +176,10 @@ export function sanitizeHistoryEntry(raw: unknown): EntradaQRCode | null {
     tags: Array.isArray(raw.tags) ? normalizeTags(raw.tags.filter((tag): tag is string => typeof tag === "string")) : [],
     corFrente: isSafeColor(raw.corFrente) ? raw.corFrente : "#000000",
     corFundo: isSafeColor(raw.corFundo) ? raw.corFundo : "#FFFFFF",
-    tamanho: asNumber(raw.tamanho, 50, 1000, 256),
+    ...sanitizeShapes(raw),
+    tamanho: asNumber(raw.tamanho, SIZE_RANGE.min, SIZE_RANGE.max, 256),
     nivel,
-    margem: asNumber(raw.margem, 0, 40, 4),
+    margem: asNumber(raw.margem, MARGIN_RANGE.min, MARGIN_RANGE.max, 4),
     habilitarCustomizacaoLogo: asBoolean(raw.habilitarCustomizacaoLogo) && !!logoDataUri,
     logoDataUri,
     logoTamanhoRatio: logoDataUri ? asNumber(raw.logoTamanhoRatio, 0.05, 0.4, 0.2) : undefined,
@@ -160,24 +193,31 @@ export function sanitizeHistoryEntry(raw: unknown): EntradaQRCode | null {
   }
 }
 
-export function sanitizeHistory(raw: unknown): EntradaQRCode[] {
+export function trimHistory(entries: readonly EntradaQRCode[]): EntradaQRCode[] {
+  let favorites = 0
+  let others = 0
+  return entries.filter((entry) => (entry.favorite ? ++favorites <= FAVORITE_LIMIT : ++others <= HISTORY_LIMIT))
+}
+
+export function sanitizeHistory(raw: unknown, images: ImageBook = {}): EntradaQRCode[] {
   if (!Array.isArray(raw)) {
     return []
   }
   const seen = new Set<string>()
-  return raw
-    .map(sanitizeHistoryEntry)
-    .filter((entry): entry is EntradaQRCode => {
-      if (!entry || seen.has(entry.id)) {
-        return false
-      }
-      seen.add(entry.id)
-      return true
-    })
-    .slice(0, HISTORY_LIMIT)
+  return trimHistory(
+    raw
+      .map((item) => sanitizeHistoryEntry(item, images))
+      .filter((entry): entry is EntradaQRCode => {
+        if (!entry || seen.has(entry.id)) {
+          return false
+        }
+        seen.add(entry.id)
+        return true
+      }),
+  )
 }
 
-export function sanitizeTemplate(raw: unknown): VisualTemplateQRCode | null {
+export function sanitizeTemplate(raw: unknown, images: ImageBook = {}): VisualTemplateQRCode | null {
   if (!isRecord(raw)) {
     return null
   }
@@ -187,8 +227,8 @@ export function sanitizeTemplate(raw: unknown): VisualTemplateQRCode | null {
     return null
   }
 
-  const logoDataUri = asImage(raw.logoDataUri)
-  const imagemFundo = asImage(raw.imagemFundo)
+  const logoDataUri = asImage(raw.logoDataUri, raw.logoRef, images)
+  const imagemFundo = asImage(raw.imagemFundo, raw.fundoRef, images)
   const tipoFrameSelecionado = asEnum(raw.tipoFrameSelecionado, FRAME_TYPES, "none")
   const createdAt = asNumber(raw.createdAt, 0, Number.MAX_SAFE_INTEGER, 0)
 
@@ -199,9 +239,10 @@ export function sanitizeTemplate(raw: unknown): VisualTemplateQRCode | null {
     updatedAt: asNumber(raw.updatedAt, 0, Number.MAX_SAFE_INTEGER, createdAt),
     corFrente: isSafeColor(raw.corFrente) ? raw.corFrente : "#000000",
     corFundo: isSafeColor(raw.corFundo) ? raw.corFundo : "#FFFFFF",
-    tamanho: asNumber(raw.tamanho, 50, 1000, 256),
+    ...sanitizeShapes(raw),
+    tamanho: asNumber(raw.tamanho, SIZE_RANGE.min, SIZE_RANGE.max, 256),
     nivel: asEnum(raw.nivel, ERROR_LEVELS, "H"),
-    margem: asNumber(raw.margem, 0, 40, 4),
+    margem: asNumber(raw.margem, MARGIN_RANGE.min, MARGIN_RANGE.max, 4),
     habilitarCustomizacaoLogo: asBoolean(raw.habilitarCustomizacaoLogo) && !!logoDataUri,
     logoDataUri,
     logoTamanhoRatio: logoDataUri ? asNumber(raw.logoTamanhoRatio, 0.05, 0.4, 0.2) : undefined,
@@ -210,16 +251,16 @@ export function sanitizeTemplate(raw: unknown): VisualTemplateQRCode | null {
     imagemFundo,
     habilitarCustomizacaoFrame: asBoolean(raw.habilitarCustomizacaoFrame) && tipoFrameSelecionado !== "none",
     tipoFrameSelecionado,
-    textoFrame: asString(raw.textoFrame, 40) || undefined,
+    textoFrame: asString(raw.textoFrame, FRAME_TEXT_MAX) || undefined,
   }
 }
 
-export function sanitizeTemplates(raw: unknown): VisualTemplateQRCode[] {
+export function sanitizeTemplates(raw: unknown, images: ImageBook = {}): VisualTemplateQRCode[] {
   if (!Array.isArray(raw)) {
     return []
   }
   return raw
-    .map(sanitizeTemplate)
+    .map((item) => sanitizeTemplate(item, images))
     .filter((template): template is VisualTemplateQRCode => template !== null)
     .slice(0, TEMPLATE_LIMIT)
 }
@@ -232,62 +273,14 @@ export function sanitizeVisibleTypes(raw: unknown): TipoConteudoQR[] | null {
   return types.length > 0 ? types : null
 }
 
-export function readStorage<T>(key: string, parse: (raw: unknown) => T): T | null {
-  try {
-    const raw = window.localStorage.getItem(key)
-    return raw === null ? null : parse(JSON.parse(raw))
-  } catch {
-    return null
+export function resolveVisibleTypes(raw: unknown, chosenInThisVersion: boolean): readonly TipoConteudoQR[] {
+  const types = sanitizeVisibleTypes(raw)
+  if (!types) {
+    return DEFAULT_VISIBLE_TYPES
   }
-}
-
-export function writeStorage(key: string, value: unknown): boolean {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value))
-    return true
-  } catch {
-    return false
-  }
-}
-
-export function removeStorage(key: string): void {
-  try {
-    window.localStorage.removeItem(key)
-  } catch {}
-}
-
-function withoutImages<T extends { logoDataUri?: string; imagemFundo?: string }>(entry: T): T {
-  return {
-    ...entry,
-    logoDataUri: undefined,
-    imagemFundo: undefined,
-    habilitarCustomizacaoLogo: false,
-    habilitarCustomizacaoFundo: false,
-  }
-}
-
-export function persistHistory(entries: EntradaQRCode[]): PersistStatus {
-  if (entries.length === 0) {
-    removeStorage(STORAGE_KEYS.history)
-    return "saved"
-  }
-  if (writeStorage(STORAGE_KEYS.history, entries)) {
-    return "saved"
-  }
-  const [latest, ...older] = entries
-  if (writeStorage(STORAGE_KEYS.history, [latest, ...older.map(withoutImages)])) {
-    return "savedWithoutImages"
-  }
-  if (writeStorage(STORAGE_KEYS.history, entries.map(withoutImages))) {
-    return "savedWithoutImages"
-  }
-  return "failed"
-}
-
-export function persistTemplates(templates: VisualTemplateQRCode[]): PersistStatus {
-  if (templates.length === 0) {
-    removeStorage(STORAGE_KEYS.templates)
-    return "saved"
-  }
-  return writeStorage(STORAGE_KEYS.templates, templates) ? "saved" : "failed"
+  const untouched =
+    !chosenInThisVersion &&
+    types.length === LEGACY_DEFAULT_VISIBLE_TYPES.length &&
+    LEGACY_DEFAULT_VISIBLE_TYPES.every((tipo) => types.includes(tipo))
+  return untouched ? DEFAULT_VISIBLE_TYPES : types
 }

@@ -118,6 +118,7 @@ coverage.xml
 cover/
 
 # Testes
+.vitest/
 test-results/
 playwright-report/
 test-results.xml

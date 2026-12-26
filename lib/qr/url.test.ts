@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isValidEmail, normalizePhone, normalizeUrlInput, normalizeWhatsAppGroupLink, toHttpUrl } from "./url"
+import { isBrokenHttpText, isValidEmail, mayBeWebAddress, normalizeUrlInput, normalizeWhatsAppGroupLink, toHttpUrl, toLinkUrl, withAsciiHost } from "./url"
 
 describe("normalizeUrlInput", () => {
   it("corrige e completa URLs", () => {
@@ -15,6 +15,71 @@ describe("normalizeUrlInput", () => {
     expect(normalizeUrlInput("mailto:a@b.com")).toBe("mailto:a@b.com")
     expect(normalizeUrlInput("texto com espaço.com")).toBe("texto com espaço.com")
     expect(normalizeUrlInput("12:30")).toBe("12:30")
+  })
+})
+
+describe("o que é link e o que é texto", () => {
+  it("arquivo, abreviação e versão continuam como texto", () => {
+    for (const text of ["relatorio.pdf", "README.md", "Sr.Silva", "fotos.zip", "Dr.No", "node.js", "v1.2", "300.1.1.1", "https"]) {
+      expect(normalizeUrlInput(text)).toBe(text)
+    }
+  })
+
+  it("endereço de site vira link", () => {
+    expect(normalizeUrlInput("pão.com.br")).toBe("https://pão.com.br")
+    expect(normalizeUrlInput("Exemplo.com")).toBe("https://Exemplo.com")
+    expect(normalizeUrlInput("obsidian.md/ajuda")).toBe("https://obsidian.md/ajuda")
+    expect(normalizeUrlInput("www.exemplo.zip")).toBe("https://www.exemplo.zip")
+    expect(normalizeUrlInput("wa.me/5511988887777")).toBe("https://wa.me/5511988887777")
+    expect(normalizeUrlInput("loja.app:8080/x")).toBe("https://loja.app:8080/x")
+  })
+
+  it("finais que também são palavras só valem em caixa única", () => {
+    for (const site of ["minhaloja.menu", "lojadamaria.moda", "natal.promo", "studio.salon", "minha.casa", "CASA.MENU"]) {
+      expect(normalizeUrlInput(site)).toBe(`https://${site}`)
+    }
+    for (const text of ["fim.Final", "ok.Bom", "Pedro.Pink", "promo.fim", "Joao.Silva", "arquivo.pdf", "999.999.999.999"]) {
+      expect(normalizeUrlInput(text)).toBe(text)
+    }
+  })
+
+  it("avisa quando um endereço raro ficaria como texto", () => {
+    expect(mayBeWebAddress("barco.yachts")).toBe(true)
+    expect(mayBeWebAddress("exemplo.com")).toBe(false)
+    expect(mayBeWebAddress("relatorio.pdf")).toBe(false)
+    expect(mayBeWebAddress("duas palavras.com")).toBe(false)
+    expect(mayBeWebAddress("texto")).toBe(false)
+  })
+
+  it("conserta http escrito errado", () => {
+    expect(normalizeUrlInput("https//exemplo.com")).toBe("https://exemplo.com")
+    expect(normalizeUrlInput("http://http://exemplo.com")).toBe("http://exemplo.com")
+    expect(normalizeUrlInput("https://https//exemplo.com")).toBe("https://exemplo.com")
+    expect(normalizeUrlInput("https://a.com/?u=http://b.com")).toBe("https://a.com/?u=http://b.com")
+  })
+
+  it("reconhece endereço quebrado", () => {
+    expect(isBrokenHttpText("https://")).toBe(true)
+    expect(isBrokenHttpText("https://meu site.com")).toBe(true)
+    expect(isBrokenHttpText("http://servidor/pasta")).toBe(false)
+    expect(isBrokenHttpText("https://a.com veja")).toBe(false)
+    expect(isBrokenHttpText("texto")).toBe(false)
+  })
+
+  it("troca só o domínio com acento", () => {
+    expect(withAsciiHost("https://pão.com.br/ação?x=é")).toBe("https://xn--po-sia.com.br/ação?x=é")
+    expect(withAsciiHost("https://a.com/ação")).toBe("https://a.com/ação")
+  })
+})
+
+describe("toLinkUrl", () => {
+  it("em campo de link aceita qualquer domínio e recusa espaço ou texto", () => {
+    expect(toLinkUrl("loja.guitars")?.href).toBe("https://loja.guitars/")
+    expect(toLinkUrl("minha loja.com")).toBeNull()
+    expect(toLinkUrl("em-breve")).toBeNull()
+    expect(toLinkUrl("https://em-breve")).toBeNull()
+    expect(toLinkUrl("javascript:alert(1)")).toBeNull()
+    expect(toLinkUrl("https://google.com@evil.com")).toBeNull()
   })
 })
 
@@ -36,9 +101,7 @@ describe("auxiliares", () => {
     expect(normalizeWhatsAppGroupLink("https://chat.whatsapp.com/")).toBeNull()
   })
 
-  it("normaliza telefone e valida email", () => {
-    expect(normalizePhone(" +55 (11) 9 9999-8888 ")).toBe("+5511999998888")
-    expect(normalizePhone("(11) 9999-8888")).toBe("1199998888")
+  it("valida email", () => {
     expect(isValidEmail("a@b.co")).toBe(true)
     expect(isValidEmail("a@b")).toBe(false)
   })

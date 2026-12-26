@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest"
-import { buildPixPayload, crc16, detectPixKey, isValidCnpj, isValidCpf, parsePixAmount } from "./pix"
+import {
+  buildPixPayload,
+  crc16,
+  detectPixKey,
+  formatPixKey,
+  isValidCnpj,
+  isValidCpf,
+  parsePixAmount,
+  pixDescriptionLimit,
+  readPixKey,
+  toPixText,
+} from "./pix"
 
 const BACEN_EXAMPLE =
   "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D"
@@ -97,5 +108,68 @@ describe("validação de documentos e valor", () => {
     expect(parsePixAmount("0")).toBeNull()
     expect(parsePixAmount("1,234")).toBeNull()
     expect(parsePixAmount("abc")).toBeNull()
+  })
+})
+
+describe("tipo da chave", () => {
+  it("CPF com dígito errado não vira telefone", () => {
+    expect(detectPixKey("52998224726")).toBeNull()
+    expect(readPixKey("52998224726", "cpf")).toEqual({ ok: false, error: "pixCpfInvalid" })
+  })
+
+  it("no automático pede a escolha quando serve para CPF e celular", () => {
+    expect(isValidCpf("11980000077")).toBe(true)
+    expect(readPixKey("11980000077")).toEqual({ ok: false, error: "pixKeyAmbiguous" })
+    expect(detectPixKey("11980000077", "cpf")).toEqual({ type: "cpf", value: "11980000077" })
+    expect(detectPixKey("11980000077", "phone")).toEqual({ type: "phone", value: "+5511980000077" })
+    expect(detectPixKey("119.800.000-77")?.type).toBe("cpf")
+    expect(detectPixKey("(11) 98000-0077")?.type).toBe("phone")
+    expect(detectPixKey("11 98000-0077")?.type).toBe("phone")
+  })
+
+  it("celular exige DDD que existe, 9 na terceira posição e Brasil", () => {
+    for (const key of ["00988887777", "10988887777", "1133334444", "+1 555 123 4567", "+55 11 3333-4444"]) {
+      expect(detectPixKey(key)).toBeNull()
+      expect(readPixKey(key, "phone")).toEqual({ ok: false, error: "pixPhoneInvalid" })
+    }
+    expect(detectPixKey("5511988887777")).toEqual({ type: "phone", value: "+5511988887777" })
+  })
+
+  it("respeita a escolha da pessoa", () => {
+    expect(readPixKey("fulano@exemplo.com", "cnpj")).toEqual({ ok: false, error: "pixCnpjInvalid" })
+    expect(readPixKey("529.982.247-25", "email")).toEqual({ ok: false, error: "pixEmailInvalid" })
+    expect(readPixKey("abc", "evp")).toEqual({ ok: false, error: "pixEvpInvalid" })
+    expect(readPixKey("josé@exemplo.com", "email")).toEqual({ ok: false, error: "pixEmailInvalid" })
+    expect(readPixKey(" ", "cpf")).toEqual({ ok: false, error: "pixKeyRequired" })
+  })
+
+  it("aceita o CNPJ com letras do exemplo da Receita Federal", () => {
+    expect(isValidCnpj("12ABC34501DE35")).toBe(true)
+    expect(detectPixKey("12.abc.345/01de-35")).toEqual({ type: "cnpj", value: "12ABC34501DE35" })
+    expect(detectPixKey("12.ABC.345/01DE-36")).toBeNull()
+    expect(detectPixKey("12ABC34501DE35", "cnpj")?.type).toBe("cnpj")
+  })
+
+  it("mostra a chave formatada", () => {
+    const format = (raw: string) => formatPixKey(detectPixKey(raw)!)
+    expect(format("52998224725")).toBe("529.982.247-25")
+    expect(format("11222333000181")).toBe("11.222.333/0001-81")
+    expect(format("12ABC34501DE35")).toBe("12.ABC.345/01DE-35")
+    expect(format("11987654321")).toBe("+55 (11) 98765-4321")
+  })
+})
+
+describe("textos do PIX", () => {
+  it("troca letras estrangeiras pelas equivalentes", () => {
+    expect(toPixText("Łukasz Øre")).toBe("Lukasz Ore")
+    expect(toPixText("Groß & Æsir — D’Ávila")).toBe("Gross & AEsir - D'Avila")
+    expect(toPixText("李")).toBe("")
+  })
+
+  it("calcula o espaço da descrição pela chave", () => {
+    expect(pixDescriptionLimit(null)).toBe(62)
+    expect(pixDescriptionLimit(detectPixKey("52998224725"))).toBe(62)
+    expect(pixDescriptionLimit(detectPixKey("123e4567-e12b-12d1-a456-426655440000"))).toBe(37)
+    expect(pixDescriptionLimit({ type: "email", value: "a".repeat(75) })).toBe(0)
   })
 })

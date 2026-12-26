@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { buildDiscordMessage, formatBrasilia, isDiscordWebhookUrl } from "./discord"
+import { FRAME_LABELS } from "./qr/labels"
 import type { QrEventPayload } from "./qr/monitoring"
+import { FRAME_TYPES } from "./qr/types"
 
 const EVENT: QrEventPayload = {
   tipo: "url",
@@ -13,7 +15,7 @@ const EVENT: QrEventPayload = {
   logo: true,
   fundo: false,
   moldura: "textBottom",
-  textoMoldura: "**Promo** @here",
+  textoMoldura: true,
   idioma: "pt",
   dispositivo: "mobile",
 }
@@ -36,9 +38,26 @@ describe("buildDiscordMessage", () => {
     expect(fields["Criado em"]).toContain("13:59:16 (horário de Brasília)")
     expect(fields["Criado em"]).toContain(`<t:${Math.floor(now.getTime() / 1000)}:F>`)
     expect(fields["Conteúdo"]).toBe("```site.com/'x' @everyone```")
-    expect(fields["Personalizações"]).toBe('Logo\nMoldura: Texto inferior ("Promo here")')
+    expect(fields["Personalizações"]).toBe("Logo\nMoldura: Texto embaixo (texto próprio)")
     expect(fields["Origem"]).toBe("BR • Mobile • PT")
     expect(message.embeds[0].timestamp).toBe("2026-09-29T16:59:16.000Z")
+  })
+})
+
+describe("campos do embed", () => {
+  it("usa os mesmos nomes de moldura da tela", () => {
+    for (const moldura of FRAME_TYPES.filter((tipo) => tipo !== "none")) {
+      const message = buildDiscordMessage({ ...EVENT, logo: false, moldura, textoMoldura: false }, "BR", new Date(0))
+      expect(message.embeds[0].fields.find((field) => field.name === "Personalizações")?.value).toBe(`Moldura: ${FRAME_LABELS[moldura].pt}`)
+    }
+  })
+
+  it("ignora país que não é um código de duas letras", () => {
+    const origin = (country: string | null) =>
+      buildDiscordMessage(EVENT, country, new Date(0)).embeds[0].fields.find((field) => field.name === "Origem")?.value
+    expect(origin("[Abrir](https://evil.example)")).toBe("?? • Mobile • PT")
+    expect(origin(null)).toBe("?? • Mobile • PT")
+    expect(origin("pt")).toBe("PT • Mobile • PT")
   })
 })
 

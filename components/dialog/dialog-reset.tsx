@@ -8,10 +8,8 @@ import {
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { LocalIcon } from "@/components/ui/local-icon"
 import type { TranslationValue } from "@/lib/i18n"
 
 export type ResetDialogKind = "content" | "appearance" | "all"
@@ -25,31 +23,31 @@ interface DialogResetProps {
 
 const TEXTS: Record<ResetDialogKind, { title: TranslationValue; description: TranslationValue; action: TranslationValue }> = {
   content: {
-    title: { pt: "Limpar dados do conteúdo?", en: "Clear content data?", es: "¿Borrar los datos del contenido?" },
+    title: { pt: "Limpar os campos?", en: "Clear the fields?", es: "¿Borrar los campos?" },
     description: {
-      pt: "Os dados preenchidos no formato atual (URL, Wi-Fi, contato e afins) serão removidos. Essa ação não pode ser desfeita.",
-      en: "The data filled in for the current format (URL, Wi-Fi, contact and so on) will be removed. This cannot be undone.",
-      es: "Se eliminarán los datos del formato actual (URL, Wi-Fi, contacto, etc.). Esta acción no se puede deshacer.",
+      pt: "O que você preencheu no tipo atual será apagado. O visual continua como está.",
+      en: "What you filled in for the current type will be erased. The design stays as it is.",
+      es: "Se borrará lo que completaste en el tipo actual. El diseño queda como está.",
     },
-    action: { pt: "Sim, limpar dados", en: "Yes, clear data", es: "Sí, borrar datos" },
+    action: { pt: "Limpar campos", en: "Clear fields", es: "Borrar campos" },
   },
   appearance: {
-    title: { pt: "Resetar personalização visual?", en: "Reset visual customization?", es: "¿Restablecer la personalización visual?" },
+    title: { pt: "Voltar o visual ao padrão?", en: "Reset the design?", es: "¿Restablecer el diseño?" },
     description: {
-      pt: "Cores, tamanho, correção e margem voltarão aos valores padrão.",
-      en: "Colors, size, correction and margin will go back to the defaults.",
-      es: "Los colores, el tamaño, la corrección y el margen volverán a los valores predeterminados.",
+      pt: "Cores, tamanho, margem, correção de erro, logo, foto de fundo e moldura voltam ao padrão. O conteúdo que você preencheu fica.",
+      en: "Colors, size, margin, error correction, logo, background photo and frame go back to default. The content you filled in stays.",
+      es: "Los colores, el tamaño, el margen, la corrección de errores, el logo, la foto de fondo y el marco vuelven a su estado inicial. El contenido que completaste se conserva.",
     },
-    action: { pt: "Sim, resetar visual", en: "Yes, reset design", es: "Sí, restablecer diseño" },
+    action: { pt: "Voltar ao padrão", en: "Reset design", es: "Restablecer diseño" },
   },
   all: {
-    title: { pt: "Resetar tudo?", en: "Reset everything?", es: "¿Restablecer todo?" },
+    title: { pt: "Começar do zero?", en: "Start over?", es: "¿Empezar de cero?" },
     description: {
-      pt: "Todos os dados e personalizações serão removidos, voltando o gerador ao estado inicial. Essa ação não pode ser desfeita.",
-      en: "All data and customizations will be removed, returning the generator to its initial state. This cannot be undone.",
-      es: "Se eliminarán todos los datos y personalizaciones y el generador volverá a su estado inicial. Esta acción no se puede deshacer.",
+      pt: "O QR Code atual, os campos e o visual serão limpos. O histórico e os modelos salvos continuam guardados.",
+      en: "The current QR code, the fields and the design will be cleared. Your history and saved templates are kept.",
+      es: "Se borrarán el código QR actual, los campos y el diseño. El historial y los modelos guardados se conservan.",
     },
-    action: { pt: "Sim, resetar tudo", en: "Yes, reset everything", es: "Sí, restablecer todo" },
+    action: { pt: "Limpar tudo", en: "Clear everything", es: "Borrar todo" },
   },
 }
 
@@ -59,28 +57,14 @@ export function DialogReset({ aberto, onAbertoChange, onConfirmar, tipo }: Dialo
 
   return (
     <AlertDialog open={aberto} onOpenChange={onAbertoChange}>
-      <AlertDialogContent className="mx-4 max-w-md">
-        <AlertDialogHeader className="space-y-4">
-          <div className="studio-icon-shell mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-100 dark:bg-orange-900/30">
-            <LocalIcon name="info" className="h-6 w-6 text-orange-600 dark:text-orange-400" />
-          </div>
-          <AlertDialogTitle className="text-center text-lg font-semibold">{t(texts.title)}</AlertDialogTitle>
-          <AlertDialogDescription className="text-center text-sm leading-relaxed text-muted-foreground">
-            {t(texts.description)}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter className="flex-col gap-2 sm:flex-row sm:gap-2">
-          <AlertDialogCancel className="order-2 w-full sm:order-1 sm:w-auto">{t({ pt: "Cancelar", en: "Cancel", es: "Cancelar" })}</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => {
-              onConfirmar()
-              onAbertoChange(false)
-            }}
-            className="order-1 w-full bg-orange-600 text-white hover:bg-orange-700 sm:order-2 sm:w-auto"
-          >
-            <LocalIcon name="reset" className="mr-2 h-4 w-4" />
-            {t(texts.action)}
-          </AlertDialogAction>
+      <AlertDialogContent>
+        <div className="space-y-2">
+          <AlertDialogTitle>{t(texts.title)}</AlertDialogTitle>
+          <AlertDialogDescription>{t(texts.description)}</AlertDialogDescription>
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t({ pt: "Cancelar", en: "Cancel", es: "Cancelar" })}</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirmar}>{t(texts.action)}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

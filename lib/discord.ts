@@ -1,5 +1,6 @@
+import { FRAME_LABELS } from "@/lib/qr/labels"
 import type { QrEventPayload } from "@/lib/qr/monitoring"
-import type { TipoConteudoQR, TipoFrame } from "@/lib/qr/types"
+import type { TipoConteudoQR } from "@/lib/qr/types"
 
 export const DISCORD_TIMEZONE = "America/Sao_Paulo"
 
@@ -24,18 +25,6 @@ const TYPE_META: Record<TipoConteudoQR, { label: string; emoji: string; color: n
   cupom: { label: "Cupom", emoji: "🎟️", color: 0xec4899 },
 }
 
-const FRAME_LABELS: Record<TipoFrame, string> = {
-  none: "Nenhuma",
-  simpleBorder: "Borda simples",
-  textBottom: "Texto inferior",
-  scanMeBottom: "Scan me",
-  roundedBorderTextBottom: "Borda arredondada com texto",
-  topBottomText: "Texto superior e inferior",
-  decorativeBorder: "Bordas decorativas",
-  modernFrame: "Moldura moderna",
-  classicFrame: "Moldura clássica",
-}
-
 export function isDiscordWebhookUrl(value: string | undefined): value is string {
   return typeof value === "string" && WEBHOOK_RE.test(value)
 }
@@ -56,8 +45,8 @@ function codeBlock(value: string): string {
   return `\`\`\`${value.replace(/`/g, "'") || "—"}\`\`\``
 }
 
-function plain(value: string): string {
-  return value.replace(/[\\`*_~|>@#<]/g, "")
+function countryCode(value: string | null): string {
+  return value && /^[a-z]{2}$/i.test(value) ? value.toUpperCase() : "??"
 }
 
 export function buildDiscordMessage(event: QrEventPayload, country: string | null, now: Date) {
@@ -66,12 +55,11 @@ export function buildDiscordMessage(event: QrEventPayload, country: string | nul
   const customizations = [
     event.logo && "Logo",
     event.fundo && "Fundo",
-    event.moldura !== "none" &&
-      `Moldura: ${FRAME_LABELS[event.moldura]}${event.textoMoldura ? ` ("${plain(event.textoMoldura)}")` : ""}`,
+    event.moldura !== "none" && `Moldura: ${FRAME_LABELS[event.moldura].pt}${event.textoMoldura ? " (texto próprio)" : ""}`,
   ].filter(Boolean)
 
   return {
-    username: "QR Code Studio",
+    username: "Gerador QR Code",
     allowed_mentions: { parse: [] },
     embeds: [
       {
@@ -81,7 +69,7 @@ export function buildDiscordMessage(event: QrEventPayload, country: string | nul
           { name: "Tipo", value: meta.label, inline: true },
           {
             name: "Origem",
-            value: `${country ? plain(country).slice(0, 8) : "??"} • ${event.dispositivo === "mobile" ? "Mobile" : "Desktop"} • ${event.idioma.toUpperCase()}`,
+            value: `${countryCode(country)} • ${event.dispositivo === "mobile" ? "Mobile" : "Desktop"} • ${event.idioma.toUpperCase()}`,
             inline: true,
           },
           { name: "Conteúdo", value: codeBlock(event.resumo), inline: false },
@@ -93,7 +81,7 @@ export function buildDiscordMessage(event: QrEventPayload, country: string | nul
           { name: "Personalizações", value: customizations.length ? customizations.join("\n") : "Nenhuma", inline: true },
           { name: "Criado em", value: `${formatBrasilia(now)} (horário de Brasília)\n<t:${unix}:F> • <t:${unix}:R>`, inline: false },
         ],
-        footer: { text: "QR Code Studio • Monitoramento" },
+        footer: { text: "Gerador QR Code • Monitoramento" },
         timestamp: now.toISOString(),
       },
     ],

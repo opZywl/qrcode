@@ -1,20 +1,19 @@
+import { LEGACY_THEME_KEY, THEME_COLORS, THEME_KEY } from "@/lib/theme"
+
 const script = `(() => {
+  const root = document.documentElement;
+  let theme = "dark";
   try {
-    const storageKey = "theme";
-    const legacyStorageKey = "tema";
-    const root = document.documentElement;
-    const stored = localStorage.getItem(storageKey) || localStorage.getItem(legacyStorageKey);
-    const theme = stored === "light" || stored === "dark" ? stored : "dark";
-
-    root.classList.toggle("dark", theme === "dark");
-    root.setAttribute("data-theme", theme);
-    root.style.colorScheme = theme;
-    localStorage.setItem(storageKey, theme);
-
-    if (localStorage.getItem(legacyStorageKey) !== null) {
-      localStorage.removeItem(legacyStorageKey);
-    }
+    const saved = localStorage.getItem(${JSON.stringify(THEME_KEY)}) || localStorage.getItem(${JSON.stringify(LEGACY_THEME_KEY)});
+    if (saved === "light") theme = "light";
   } catch (error) {}
+  root.classList.toggle("dark", theme === "dark");
+  root.setAttribute("data-theme", theme);
+  root.style.colorScheme = theme;
+  const meta = document.createElement("meta");
+  meta.name = "theme-color";
+  meta.content = ${JSON.stringify(THEME_COLORS)}[theme];
+  document.head.appendChild(meta);
 })();`
 
 export function ThemeScript() {
