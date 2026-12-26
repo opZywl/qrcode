@@ -10,18 +10,29 @@ export interface ScanChunk {
   bytes?: number[]
 }
 
+const JAPANESE_RE = /[\u3041-\u3096\u30A1-\u30FA]|(?!(.)\1\1)[\u4E00-\u9FFF\uFF66-\uFF9F]{3}/
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/
 
 export function isLegible(text: string): boolean {
   return !CONTROL_RE.test(text)
 }
 
-export function decodeUtf8(bytes: ArrayLike<number>): string | null {
+function decodeStrict(encoding: string, bytes: ArrayLike<number>): string | null {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes))
+    return new TextDecoder(encoding, { fatal: true }).decode(Uint8Array.from(bytes))
   } catch {
     return null
   }
+}
+
+export function decodeUtf8(bytes: ArrayLike<number>): string | null {
+  return decodeStrict("utf-8", bytes)
+}
+
+export function decodeJapanese(bytes: ArrayLike<number>): string | null {
+  const mayBeJapanese = Array.from(bytes).some((byte) => byte > 0x80 && byte < 0xa0)
+  const text = mayBeJapanese ? decodeStrict("shift_jis", bytes) : null
+  return text !== null && JAPANESE_RE.test(text) ? text : null
 }
 
 export function decodeBytes(bytes: ArrayLike<number>): { text: string; legible: boolean } {
@@ -29,7 +40,7 @@ export function decodeBytes(bytes: ArrayLike<number>): { text: string; legible: 
   if (utf8 !== null) {
     return { text: utf8, legible: true }
   }
-  const text = new TextDecoder("windows-1252").decode(Uint8Array.from(bytes))
+  const text = decodeJapanese(bytes) ?? new TextDecoder("windows-1252").decode(Uint8Array.from(bytes))
   return { text, legible: isLegible(text) }
 }
 

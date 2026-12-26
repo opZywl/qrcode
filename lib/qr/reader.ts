@@ -77,16 +77,16 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
   const giveUp = () => stop((entry) => entry.resolve(null))
   const failToLoad = () => stop((entry) => entry.reject(new ReaderUnavailableError()))
 
-  const watch = (id: number, expire: () => void, ownLimitMs?: number) => {
+  const watch = (id: number, expire: () => void, limitMs: number | undefined) => {
     const entry = waiting.get(id)
-    if (entry?.limitMs !== undefined) {
+    if (entry) {
       clearTimeout(entry.timer)
-      entry.timer = setTimeout(expire, ownLimitMs ?? entry.limitMs)
+      entry.timer = limitMs === undefined ? undefined : setTimeout(expire, limitMs)
     }
   }
 
   const send = (request: ReaderRequest) => {
-    watch(request.id, giveUp)
+    watch(request.id, giveUp, waiting.get(request.id)?.limitMs)
     try {
       worker?.postMessage(request, transferOf(request))
     } catch (cause) {
@@ -128,7 +128,7 @@ export function createQrReader(open: () => Worker = openWorker): QrReader {
         if (loaded) {
           send(request)
         } else {
-          watch(request.id, failToLoad, LOAD_LIMIT_MS)
+          watch(request.id, failToLoad, task.kind === "warm" ? undefined : LOAD_LIMIT_MS)
           held.push(request)
         }
       }),

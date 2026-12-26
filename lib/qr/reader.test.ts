@@ -169,6 +169,38 @@ describe("leitor em outro processo", () => {
     await read
   })
 
+  it("sem limite próprio, como na câmera, também avisa se o leitor não carrega", async () => {
+    vi.useFakeTimers()
+    const { reader } = setup()
+    const read = expect(reader.read({ kind: "frame", image: blank(2, 2, WHITE) })).rejects.toBeInstanceOf(ReaderUnavailableError)
+    await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS)
+    await read
+  })
+
+  it("sem limite próprio, nada expira depois que o leitor carrega", async () => {
+    vi.useFakeTimers()
+    const { reader, workers } = setup()
+    const read = reader.read(task())
+    workers[0].load()
+    await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS * 2)
+    expect(workers[0].terminated).toBe(false)
+    workers[0].answer({ id: 1, read: READ })
+    expect(await read).toBe(READ)
+  })
+
+  it("preparar o leitor antes da hora não conta no limite de quem lê depois", async () => {
+    vi.useFakeTimers()
+    const { reader, workers } = setup()
+    void reader.read({ kind: "warm" })
+    await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS - 1000)
+    const read = reader.read(task())
+    await vi.advanceTimersByTimeAsync(LOAD_LIMIT_MS - 1000)
+    expect(workers[0].terminated).toBe(false)
+    workers[0].load()
+    workers[0].answer({ id: 2, read: READ })
+    expect(await read).toBe(READ)
+  })
+
   it("o limite da foto só conta depois que o leitor carrega", async () => {
     vi.useFakeTimers()
     const { reader, workers } = setup()

@@ -1,6 +1,6 @@
 import { prepareZXingModule, readBarcodes, type ReaderOptions } from "zxing-wasm/reader"
 import { flattenOn, hasTransparency, type PixelImage } from "./scan"
-import { decodeUtf8, isLegible, type ScanRead } from "./scan-text"
+import { decodeJapanese, decodeUtf8, isLegible, type ScanRead } from "./scan-text"
 
 const OPTIONS: ReaderOptions = {
   formats: ["QRCode"],
@@ -30,7 +30,7 @@ async function readOpaque({ width, height }: PixelImage, data: Uint8ClampedArray
   if (utf8 !== null) {
     return { text: utf8, legible: true, bytes }
   }
-  const { text } = (await find("Cp1252")) ?? found
+  const text = decodeJapanese(found.bytes) ?? ((await find("Cp1252")) ?? found).text
   return { text, legible: isLegible(text), bytes }
 }
 

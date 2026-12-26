@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { beforeAll, describe, expect, it } from "vitest"
 import { readPixels } from "./scan"
-import { BLACK, CLEAR, WHITE, blank, gridPixels, latin1, qrPixels, stamp } from "./test-pixels"
+import { BLACK, CLEAR, JAPANESE_BYTES, WHITE, blank, gridPixels, latin1, qrPixels, stamp } from "./test-pixels"
 import { loadZxing, readWithZxing } from "./zxing"
 
 const KANJI_AND_LATIN = `
@@ -51,6 +51,12 @@ describe("leitura com o ZXing", () => {
   it("lê acento gravado em Latin-1", async () => {
     expect(await readWithZxing(qrPixels(latin1("São Paulo")))).toEqual({ text: "São Paulo", legible: true, bytes: 9 })
     expect(await readWithZxing(qrPixels(latin1("é já")))).toEqual({ text: "é já", legible: true, bytes: 4 })
+  })
+
+  it.each(Object.entries(JAPANESE_BYTES))("lê texto japonês em Shift-JIS como o jsQR: %s", async (text, bytes) => {
+    const read = await readWithZxing(qrPixels(bytes))
+    expect(read).toEqual({ text, legible: true, bytes: bytes.length })
+    expect(readPixels(qrPixels(bytes))).toEqual(read)
   })
 
   it("mantém o texto japonês ao lado de bytes que não são UTF-8", async () => {
