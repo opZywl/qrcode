@@ -1,5 +1,7 @@
 import { LANGUAGES, LANGUAGE_KEY } from "@/lib/i18n"
 
+const HIDDEN_LIMIT_MS = 1500
+
 export const LANGUAGE_SCRIPT = `(() => {
   const known = ${JSON.stringify(LANGUAGES)};
   let saved = null;
@@ -11,7 +13,7 @@ export const LANGUAGE_SCRIPT = `(() => {
   if (picked === "pt") return;
   const { dataset } = document.documentElement;
   dataset.traduzindo = picked;
-  setTimeout(() => delete dataset.traduzindo, 3000);
+  setTimeout(() => delete dataset.traduzindo, ${HIDDEN_LIMIT_MS});
 })();`
 
 export function LanguageScript() {

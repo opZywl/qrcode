@@ -7,23 +7,17 @@ import { GithubIcon } from "@/components/ui/icons"
 import { LanguageSelector } from "@/components/ui/language-selector"
 import { ThemeToggle } from "@/components/ui/theme-toggle"
 import { useDocumentTitle } from "@/hooks/use-document-title"
-import { SITE_TITLE } from "@/lib/site"
+import { SITE_TITLE, SITE_TITLE_LINES } from "@/lib/site"
 
 interface GeneratorHeaderProps {
   onAbout: () => void
   onPrepareAbout: () => void
 }
 
-const TITLE_LINES = {
-  pt: ["GERADOR", "QR CODE ¥$"],
-  en: ["QR CODE ¥$", "GENERATOR"],
-  es: ["GENERADOR", "QR ¥$"],
-} as const
-
 export function GeneratorHeader({ onAbout, onPrepareAbout }: GeneratorHeaderProps) {
   const { t, language } = useLanguage()
   const aboutLabel = t({ pt: "Sobre o projeto e GitHub", en: "About the project and GitHub", es: "Sobre el proyecto y GitHub" })
-  const [first, second] = TITLE_LINES[language]
+  const [first, second] = SITE_TITLE_LINES[language]
   const title = t(SITE_TITLE)
   useDocumentTitle(title)
 

@@ -5,12 +5,12 @@ import { pickLanguage } from "@/lib/i18n"
 
 function abrir(languages: readonly string[], getItem: () => string | null) {
   const dataset: Record<string, string> = {}
-  const timers: (() => void)[] = []
+  const timers: { action: () => void; ms: number }[] = []
   runInNewContext(LANGUAGE_SCRIPT, {
     localStorage: { getItem },
     navigator: { languages },
     document: { documentElement: { dataset } },
-    setTimeout: (action: () => void) => timers.push(action),
+    setTimeout: (action: () => void, ms: number) => timers.push({ action, ms }),
   })
   return { dataset, timers }
 }
@@ -28,8 +28,12 @@ describe("texto escondido até a troca de idioma", () => {
   it("aparece sozinho se o resto da página não chegar", () => {
     const { dataset, timers } = abrir(["en-US"], () => null)
     expect(dataset.traduzindo).toBe("en")
-    timers.forEach((action) => action())
+    timers.forEach(({ action }) => action())
     expect(dataset.traduzindo).toBeUndefined()
+  })
+
+  it("em internet lenta, não passa de um segundo e meio escondido", () => {
+    expect(abrir(["en-US"], () => null).timers.map(({ ms }) => ms <= 1500)).toEqual([true])
   })
 
   it("funciona com o armazenamento bloqueado", () => {

@@ -4,6 +4,7 @@ import Link from "next/link"
 import { House, SearchX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { useDocumentTitle } from "@/hooks/use-document-title"
 import { LOCALE_TAGS, type TranslationValue } from "@/lib/i18n"
 import { HOME_PATH, usePageLanguage } from "@/lib/page-error"
 
@@ -19,6 +20,7 @@ const TEXTS = {
 
 export default function NotFound() {
   const language = usePageLanguage()
+  useDocumentTitle(TEXTS.title[language])
 
   return (
     <main lang={LOCALE_TAGS[language]} className="flex min-h-dvh items-center justify-center p-4">

@@ -1,9 +1,15 @@
-import type { TranslationValue } from "@/lib/i18n"
+import type { AppLanguage, TranslationValue } from "@/lib/i18n"
 
 export const SITE_TITLE: TranslationValue = {
   pt: "Gerador QR Code ¥$",
   en: "QR Code Generator ¥$",
   es: "Generador QR ¥$",
+}
+
+export const SITE_TITLE_LINES: Record<AppLanguage, readonly [string, string]> = {
+  pt: ["GERADOR", "QR CODE ¥$"],
+  en: ["QR CODE ¥$", "GENERATOR"],
+  es: ["GENERADOR", "QR ¥$"],
 }
 
 export const SITE_NAME = SITE_TITLE.pt

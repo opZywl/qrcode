@@ -15,6 +15,36 @@ test("o título da aba acompanha o idioma", { tag: "@todos" }, async ({ gerador,
   await expect(page).toHaveTitle("Generador QR ¥$")
 })
 
+test("quem renomeia a aba com uma extensão fica com o nome que escolheu", async ({ gerador, page }) => {
+  await page.evaluate(() => {
+    const renomear = () => {
+      if (document.title !== "Meu nome") {
+        document.title = "Meu nome"
+      }
+    }
+    new MutationObserver(renomear).observe(document.head, { subtree: true, childList: true, characterData: true })
+    renomear()
+  })
+  await expect(page).toHaveTitle("Meu nome")
+  await gerador.campo("inputUrl").fill("https://lucas-lima.xyz")
+  await page.locator('button[type="submit"]:visible').first().click()
+  await expect(gerador.botao("Download PNG")).toBeEnabled()
+  await expect(page).toHaveTitle("Meu nome")
+})
+
+test.describe("endereço que não existe", () => {
+  test.use({ erroEsperado: /404/ })
+
+  test("a página de erro tem título, texto e volta no idioma da pessoa", { tag: "@todos" }, async ({ gerador, page }) => {
+    await page.goto("/nao-existe")
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found")
+    await expect(page).toHaveTitle("Page not found")
+    await page.getByRole("link", { name: "Create a QR code" }).click()
+    await gerador.pronto()
+    await expect(page).toHaveTitle("QR Code Generator ¥$")
+  })
+})
+
 test("em inglês, o português não aparece enquanto o código da página chega", { tag: "@todos" }, async ({ page }) => {
   let soltar = () => {}
   const espera = new Promise<void>((resolve) => {
