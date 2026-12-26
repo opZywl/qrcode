@@ -1,4 +1,5 @@
 import type { Locator } from "@playwright/test"
+import { FAVORITE_LIMIT } from "../../lib/qr/storage"
 import { expect, test, type Gerador } from "./base"
 
 const TEXTOS = ["https://lucas-lima.xyz", "segundo texto", "terceiro texto"]
@@ -52,6 +53,44 @@ test("apaga, desfaz e usa de novo", async ({ gerador, page }) => {
   expect((await gerador.baixar()).zxing).toBe("segundo texto")
 })
 
+test("o que é escrito depois de gerar também fica guardado", { tag: "@todos" }, async ({ gerador, page }) => {
+  await gerador.tipo("whatsappGroup")
+  await gerador.campo("whatsappGroupLink").fill("https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv")
+  await gerador.gerar()
+  await gerador.campo("whatsappGroupMensagem").fill("Chegue cedo")
+  await page.reload()
+  await gerador.pronto()
+  const janela = await gerador.janela("Histórico")
+  await expect(itens(janela)).toHaveCount(1)
+  await janela.getByRole("button", { name: "Usar de novo" }).click()
+  await expect(gerador.campo("whatsappGroupMensagem")).toHaveValue("Chegue cedo")
+})
+
+test("desfazer com os favoritos cheios não tira nenhum outro", async ({ gerador, page }) => {
+  await page.evaluate((total) => {
+    const itens = Array.from({ length: total + 1 }, (_, index) => ({
+      id: `item-${index}`,
+      tipoConteudo: "url",
+      inputOriginal: `item ${index}`,
+      inputUrl: `item ${index}`,
+      valorQR: `item ${index}`,
+      favorite: index < total,
+      tags: [],
+      timestamp: 1_790_000_000_000 - index,
+    }))
+    localStorage.setItem("qrCodeHistorico", JSON.stringify(itens))
+  }, FAVORITE_LIMIT)
+  await page.reload()
+  await gerador.pronto()
+  const janela = await gerador.janela("Histórico")
+  await expect(itens(janela)).toHaveCount(FAVORITE_LIMIT + 1)
+  await gerador.botao(/^Apagar item 0/).click()
+  await janela.getByRole("button", { name: "Favoritar", exact: true, pressed: false }).click()
+  await gerador.botao("Desfazer").click()
+  await expect(itens(janela)).toHaveCount(FAVORITE_LIMIT + 1)
+  await expect(gerador.aviso(`O item voltou sem a estrela, porque você já tem ${FAVORITE_LIMIT} favoritos.`)).toBeVisible()
+})
+
 test("continua depois de recarregar e limpa mantendo os favoritos", { tag: "@todos" }, async ({ gerador, page }) => {
   await preenche(gerador)
   await page.reload()
@@ -61,6 +100,9 @@ test("continua depois de recarregar e limpa mantendo os favoritos", { tag: "@tod
 
   await item(janela, "segundo texto").getByRole("button", { name: "Favoritar" }).click()
   await gerador.botao("Limpar histórico").click()
+  const fundo = (nome: string) => gerador.botao(nome).evaluate((botao) => getComputedStyle(botao).backgroundColor)
+  expect(await fundo("Manter favoritos")).toBe(await fundo("Cancelar"))
+  expect(await fundo("Manter favoritos")).not.toBe(await fundo("Apagar tudo"))
   await gerador.botao("Manter favoritos").click()
   await expect(itens(janela)).toHaveCount(1)
   await gerador.botao("Limpar histórico").click()

@@ -1,7 +1,7 @@
 import { sameVisual, type VisualFields } from "./look"
 import { strongestLevel } from "./matrix"
 import { buildQrPayload, type PayloadOptions } from "./payload"
-import { trimHistory } from "./storage"
+import { FAVORITE_LIMIT, trimHistory } from "./storage"
 import {
   CONTENT_FIELDS_BY_TYPE,
   CONTENT_TYPES,
@@ -25,6 +25,11 @@ export type StageState = "exemplo" | "previa" | "pronto"
 export interface StageCode {
   estado: StageState
   valor: string
+}
+
+export interface LiveCode {
+  valor: string
+  rotulo: string
 }
 
 export interface GenerationInput {
@@ -101,9 +106,9 @@ export function contentChanged(gerado: GeneratedCode, tipo: TipoConteudoQR, cont
   return CONTENT_FIELDS_BY_TYPE[tipo].some((field) => !NOT_ENCODED.includes(field) && gerado.conteudo[field] !== conteudo[field])
 }
 
-export function livePayload(tipo: TipoConteudoQR, conteudo: QrContentFields, options: PayloadOptions): string | null {
+export function livePayload(tipo: TipoConteudoQR, conteudo: QrContentFields, options: PayloadOptions): LiveCode | null {
   const result = buildQrPayload(tipo, conteudo, options)
-  return result.ok && strongestLevel(result.value) ? result.value : null
+  return result.ok && strongestLevel(result.value) ? { valor: result.value, rotulo: result.label } : null
 }
 
 export function stageCode(gerado: GeneratedCode | null, tipo: TipoConteudoQR, conteudo: QrContentFields, vivo: string | null, exemplo: string): StageCode {
@@ -135,21 +140,29 @@ export function recordGeneration(
   return { entrada, historico: trimHistory([entrada, ...historico.filter((entry) => entry.id !== entrada.id)]) }
 }
 
-export function syncVisual(
+export function syncEntry(
   historico: readonly EntradaQRCode[],
   id: string,
-  visual: VisualFields,
+  { visual, conteudo, rotulo }: Pick<GenerationInput, "visual" | "conteudo" | "rotulo">,
   { agora, novoId }: Clock,
 ): { historico: readonly EntradaQRCode[]; id: string } {
   const entry = historico.find((item) => item.id === id)
-  if (!entry || sameVisual(visualFromEntry(entry), visual)) {
+  if (!entry) {
     return { historico, id }
   }
-  if (!entry.favorite) {
-    return { id, historico: historico.map((item) => (item.id === id ? { ...item, ...visual } : item)) }
+  const saved = contentFromEntry(entry)
+  const sameNotes = CONTENT_FIELDS_BY_TYPE[entry.tipoConteudo].every((field) => saved[field] === conteudo[field])
+  const sameLook = sameVisual(visualFromEntry(entry), visual)
+  if (sameNotes && sameLook) {
+    return { historico, id }
   }
-  const copy: EntradaQRCode = { ...entry, ...visual, id: novoId(), favorite: false, timestamp: agora }
-  return { id: copy.id, historico: trimHistory([copy, ...historico]) }
+  const noted = sameNotes ? entry : { ...entry, ...pickContentFields(entry.tipoConteudo, conteudo), inputOriginal: rotulo }
+  const replace = (next: EntradaQRCode) => historico.map((item) => (item.id === id ? next : item))
+  if (sameLook || !entry.favorite) {
+    return { id, historico: replace({ ...noted, ...visual }) }
+  }
+  const copy: EntradaQRCode = { ...noted, ...visual, id: novoId(), favorite: false, timestamp: agora }
+  return { id: copy.id, historico: trimHistory([copy, ...replace(noted)]) }
 }
 
 export function toggleFavorite(historico: readonly EntradaQRCode[], id: string): EntradaQRCode[] {
@@ -166,6 +179,18 @@ export function putBack<T extends { id: string }>(list: readonly T[], item: T, i
     return [...list]
   }
   return [...list.slice(0, index), item, ...list.slice(index)]
+}
+
+export function restoreEntry(
+  historico: readonly EntradaQRCode[],
+  apagado: EntradaQRCode,
+  index: number,
+): { historico: EntradaQRCode[]; semEstrela: boolean } {
+  const semEstrela = !!apagado.favorite && historico.filter((entry) => entry.favorite).length >= FAVORITE_LIMIT
+  const entry = semEstrela ? { ...apagado, favorite: false } : apagado
+  const restored = putBack(historico, entry, index)
+  const fits = trimHistory(restored).some((item) => item.id === entry.id)
+  return { historico: fits ? restored : [entry, ...historico], semEstrela }
 }
 
 export function longestTextField(tipo: TipoConteudoQR, conteudo: QrContentFields): keyof QrContentFields {

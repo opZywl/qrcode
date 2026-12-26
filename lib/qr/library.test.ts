@@ -59,7 +59,7 @@ describe("biblioteca", () => {
   it("guarda e lê de volta o histórico com as imagens", () => {
     const { storage } = fakeStorage()
     const store = createLibraryStore(() => storage)
-    expect(store.update(add(withLogo("a", image("A"))))).toBe("saved")
+    expect(store.update(add(withLogo("a", image("A"))))).toEqual({ status: "saved", semImagem: [], novos: [] })
     const reopened = createLibraryStore(() => storage).getSnapshot()
     expect(reopened.historico[0]).toMatchObject({ id: "a", habilitarCustomizacaoLogo: true, logoDataUri: image("A") })
   })
@@ -85,19 +85,51 @@ describe("biblioteca", () => {
     store.update(add(withLogo("favorito", image("F", 3000), { favorite: true })))
     store.update(add(withLogo("velho", image("V", 3000))))
     store.update(add(withLogo("medio", image("M", 3000))))
-    expect(store.update(add(withLogo("novo", image("N", 3000))))).toBe("savedWithoutImages")
+    expect(store.update(add(withLogo("novo", image("N", 3000))))).toEqual({ status: "saved", semImagem: [image("V", 3000)], novos: [] })
     const { historico } = createLibraryStore(() => storage).getSnapshot()
     const logos = Object.fromEntries(historico.map((item) => [item.id, !!item.logoDataUri]))
     expect(logos).toEqual({ novo: true, medio: true, velho: false, favorito: true })
     expect(store.getSnapshot().historico.find((item) => item.id === "velho")?.logoDataUri).toBeUndefined()
   })
 
+  it("com tudo ocupado por favoritos, quem fica sem imagem é o item novo, e isso é dito", () => {
+    const { storage } = fakeStorage(13_000)
+    const store = createLibraryStore(() => storage)
+    const novo = image("N", 5000)
+    for (const letra of ["A", "B", "C"]) {
+      store.update(add(withLogo(letra, image(letra, 3000), { favorite: true })))
+    }
+    expect(store.update(add(withLogo("novo", image("N", 5000))))).toEqual({ status: "saved", semImagem: [novo], novos: [novo] })
+    const modelo = { ...withLogo("m", image("N", 5000)), name: "Loja", createdAt: 1, updatedAt: 1 } as unknown as VisualTemplateQRCode
+    expect(store.update((current) => ({ ...current, templatesVisuais: [modelo] }))).toEqual({ status: "saved", semImagem: [novo], novos: [novo] })
+    const guardado = createLibraryStore(() => storage).getSnapshot()
+    expect(guardado.historico.filter((item) => item.logoDataUri).map((item) => item.id)).toEqual(["C", "B", "A"])
+    expect(guardado.templatesVisuais).toMatchObject([{ id: "m", logoDataUri: undefined }])
+  })
+
+  it("grava por cima, sem deixar o histórico vazio no meio", () => {
+    const { storage, data } = fakeStorage()
+    const apagadas: string[] = []
+    const store = createLibraryStore(() => ({
+      ...storage,
+      removeItem: (key) => {
+        if (data.has(key)) apagadas.push(key)
+        storage.removeItem(key)
+      },
+    }))
+    store.update(add(withLogo("a", image("A"))))
+    store.update(add(withLogo("b", image("B"))))
+    expect(apagadas).toEqual([])
+    store.update((current) => ({ ...current, historico: [] }))
+    expect(apagadas.sort()).toEqual([STORAGE_KEYS.history, STORAGE_KEYS.images].sort())
+  })
+
   it("não perde o que já estava salvo quando a gravação falha", () => {
     const { storage } = fakeStorage(900)
     const store = createLibraryStore(() => storage)
-    expect(store.update(add(entry("a")))).toBe("saved")
+    expect(store.update(add(entry("a"))).status).toBe("saved")
     const before = storage.getItem(STORAGE_KEYS.history)
-    expect(store.update(add(entry("b", { inputOriginal: "x".repeat(2000) })))).toBe("failed")
+    expect(store.update(add(entry("b", { inputOriginal: "x".repeat(2000) }))).status).toBe("failed")
     expect(storage.getItem(STORAGE_KEYS.history)).toBe(before)
     expect(store.getSnapshot().historico.map((item) => item.id)).toEqual(["b", "a"])
   })
@@ -141,7 +173,7 @@ describe("biblioteca", () => {
 
   it("funciona sem armazenamento", () => {
     const store = createLibraryStore(() => null)
-    expect(store.update(add(entry("a")))).toBe("failed")
+    expect(store.update(add(entry("a"))).status).toBe("failed")
     expect(store.getSnapshot().historico).toHaveLength(1)
   })
 })

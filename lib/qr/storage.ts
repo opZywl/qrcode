@@ -41,6 +41,7 @@ export const MAX_TAG_LENGTH = 24
 export type ImageBook = Readonly<Record<string, string>>
 
 const MAX_IMAGE_DATA_URL_LENGTH = 3_500_000
+const LAST_DATE = 8.64e15
 const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i
 const IMAGE_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp|gif|avif|bmp|svg\+xml);base64,[a-z0-9+/]+=*$/i
 
@@ -60,6 +61,10 @@ function asBoolean(value: unknown, fallback = false): boolean {
 
 function asNumber(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+}
+
+function asDate(value: unknown, fallback = 0): number {
+  return typeof value === "number" && value > 0 && value <= LAST_DATE ? value : fallback
 }
 
 function asEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -189,7 +194,7 @@ export function sanitizeHistoryEntry(raw: unknown, images: ImageBook = {}): Entr
     habilitarCustomizacaoFrame: asBoolean(raw.habilitarCustomizacaoFrame) && tipoFrameSelecionado !== "none",
     tipoFrameSelecionado,
     textoFrame: textoFrame || undefined,
-    timestamp: asNumber(raw.timestamp, 0, Number.MAX_SAFE_INTEGER, 0),
+    timestamp: asDate(raw.timestamp),
   }
 }
 
@@ -230,13 +235,13 @@ export function sanitizeTemplate(raw: unknown, images: ImageBook = {}): VisualTe
   const logoDataUri = asImage(raw.logoDataUri, raw.logoRef, images)
   const imagemFundo = asImage(raw.imagemFundo, raw.fundoRef, images)
   const tipoFrameSelecionado = asEnum(raw.tipoFrameSelecionado, FRAME_TYPES, "none")
-  const createdAt = asNumber(raw.createdAt, 0, Number.MAX_SAFE_INTEGER, 0)
+  const createdAt = asDate(raw.createdAt)
 
   return {
     id: asString(raw.id, 64) || createId(),
     name,
     createdAt,
-    updatedAt: asNumber(raw.updatedAt, 0, Number.MAX_SAFE_INTEGER, createdAt),
+    updatedAt: asDate(raw.updatedAt, createdAt),
     corFrente: isSafeColor(raw.corFrente) ? raw.corFrente : "#000000",
     corFundo: isSafeColor(raw.corFundo) ? raw.corFundo : "#FFFFFF",
     ...sanitizeShapes(raw),

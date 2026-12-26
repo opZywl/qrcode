@@ -10,8 +10,6 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 
 interface ClearHistoryDialogProps {
   aberto: boolean
@@ -61,7 +59,7 @@ export function ClearHistoryDialog({ aberto, onAbertoChange, total, favoritos, o
         <AlertDialogFooter>
           <AlertDialogCancel>{t({ pt: "Cancelar", en: "Cancel", es: "Cancelar" })}</AlertDialogCancel>
           {canKeepFavorites ? (
-            <AlertDialogAction className={cn(buttonVariants({ variant: "outline" }), "h-11 sm:h-10")} onClick={() => onConfirmar(true)}>
+            <AlertDialogAction variant="outline" onClick={() => onConfirmar(true)}>
               {t({ pt: "Manter favoritos", en: "Keep favorites", es: "Conservar favoritos" })}
             </AlertDialogAction>
           ) : null}

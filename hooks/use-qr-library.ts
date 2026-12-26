@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react"
-import { createLibraryStore, type PersistStatus, type QrLibrary } from "@/lib/qr/library"
+import { createLibraryStore, type PersistResult, type QrLibrary } from "@/lib/qr/library"
 
 const store = createLibraryStore(() => {
   try {
@@ -28,14 +28,14 @@ export interface LibraryChange<T> {
   result: T
 }
 
-export function changeLibrary<T>(change: (current: QrLibrary) => LibraryChange<T>): { status: PersistStatus; result: T } {
+export function changeLibrary<T>(change: (current: QrLibrary) => LibraryChange<T>): { gravacao: PersistResult; result: T } {
   const results: T[] = []
-  const status = store.update((current) => {
+  const gravacao = store.update((current) => {
     const { library, result } = change(current)
     results.push(result)
     return library
   })
-  return { status, result: results[0] }
+  return { gravacao, result: results[0] }
 }
 
 export function useQrLibrary(): QrLibrary {

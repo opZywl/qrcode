@@ -60,6 +60,16 @@ describe("sanitizeHistoryEntry", () => {
   })
 })
 
+describe("datas guardadas", () => {
+  it("uma data impossível vira sem data, em vez de quebrar o histórico", () => {
+    const comData = (timestamp: unknown) => sanitizeHistoryEntry({ tipoConteudo: "url", valorQR: "https://a.dev", timestamp })?.timestamp
+    for (const timestamp of [1e300, 8.64e15 + 1, Infinity, -1, Number.NaN, "ontem", null]) {
+      expect(comData(timestamp), String(timestamp)).toBe(0)
+    }
+    expect(comData(1_790_000_000_000)).toBe(1_790_000_000_000)
+  })
+})
+
 describe("sanitizeHistory e templates", () => {
   it("aceita apenas arrays, remove duplicados e respeita o limite", () => {
     expect(sanitizeHistory({})).toEqual([])

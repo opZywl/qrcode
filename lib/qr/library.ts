@@ -15,7 +15,11 @@ export interface QrLibrary {
   tiposVisiveis: readonly TipoConteudoQR[]
 }
 
-export type PersistStatus = "saved" | "savedWithoutImages" | "failed"
+export interface PersistResult {
+  status: "saved" | "failed"
+  semImagem: readonly string[]
+  novos: readonly string[]
+}
 
 export interface LibraryStorage {
   getItem: (key: string) => string | null
@@ -28,7 +32,7 @@ export interface LibraryStore {
   getServerSnapshot: () => QrLibrary
   subscribe: (listener: () => void) => () => void
   refresh: () => void
-  update: (change: (current: QrLibrary) => QrLibrary) => PersistStatus
+  update: (change: (current: QrLibrary) => QrLibrary) => PersistResult
 }
 
 interface WithImages {
@@ -40,6 +44,8 @@ interface WithImages {
 
 type Raw = Record<string, string | null>
 
+const SAVED: PersistResult = { status: "saved", semImagem: [], novos: [] }
+const FAILED: PersistResult = { status: "failed", semImagem: [], novos: [] }
 const EMPTY: QrLibrary = { historico: [], templatesVisuais: [], tiposVisiveis: DEFAULT_VISIBLE_TYPES }
 const DATA_KEYS = [STORAGE_KEYS.images, STORAGE_KEYS.history, STORAGE_KEYS.templates] as const
 const WATCHED_KEYS = [...DATA_KEYS, STORAGE_KEYS.visibleTypes, STORAGE_KEYS.visibleTypesVersion] as const
@@ -95,7 +101,7 @@ function imagesOf(item: WithImages): string[] {
   return [item.logoDataUri, item.imagemFundo].filter((image): image is string => !!image)
 }
 
-function withoutImages<T extends WithImages>(item: T, dropped: ReadonlySet<string>): T {
+export function withoutImages<T extends WithImages>(item: T, dropped: ReadonlySet<string>): T {
   const logo = !!item.logoDataUri && dropped.has(item.logoDataUri)
   const background = !!item.imagemFundo && dropped.has(item.imagemFundo)
   if (!logo && !background) {
@@ -108,25 +114,15 @@ function withoutImages<T extends WithImages>(item: T, dropped: ReadonlySet<strin
   }
 }
 
-function dropOrder(library: QrLibrary): string[] {
-  const [latest, ...older] = library.historico
-  const keepLast = [
-    ...older.filter((entry) => !entry.favorite).reverse(),
-    ...(latest && !latest.favorite ? [latest] : []),
-    ...library.historico.filter((entry) => entry.favorite).reverse(),
-    ...[...library.templatesVisuais].reverse(),
-  ]
-  const order: string[] = []
-  for (const item of keepLast) {
-    for (const image of imagesOf(item)) {
-      const previous = order.indexOf(image)
-      if (previous >= 0) {
-        order.splice(previous, 1)
-      }
-      order.push(image)
-    }
-  }
-  return order
+function allImages({ historico, templatesVisuais }: QrLibrary): Set<string> {
+  return new Set([...historico, ...templatesVisuais].flatMap(imagesOf))
+}
+
+function dropOrder({ historico, templatesVisuais }: QrLibrary, stored: ReadonlySet<string>): string[] {
+  const common = historico.filter((entry) => !entry.favorite).reverse().flatMap(imagesOf)
+  const chosen = [...historico.filter((entry) => entry.favorite).reverse(), ...[...templatesVisuais].reverse()].flatMap(imagesOf)
+  const lastToGo = [...common, ...chosen.filter((image) => !stored.has(image)), ...chosen.filter((image) => stored.has(image))]
+  return [...new Set(lastToGo.reverse())].reverse()
 }
 
 function pack(library: QrLibrary, reference: (dataUrl: string) => string): Raw {
@@ -152,10 +148,10 @@ function pack(library: QrLibrary, reference: (dataUrl: string) => string): Raw {
   }
 }
 
-function writeAll(storage: LibraryStorage, next: Raw, before: Raw): boolean {
+function writeAll(storage: LibraryStorage, next: Raw, before: Raw, clearFirst: boolean): boolean {
   const changed = DATA_KEYS.filter((key) => next[key] !== before[key])
   const apply = (values: Raw) => {
-    changed.forEach((key) => storage.removeItem(key))
+    changed.filter((key) => clearFirst || values[key] === null).forEach((key) => storage.removeItem(key))
     for (const key of changed) {
       const value = values[key]
       if (value !== null) {
@@ -217,40 +213,39 @@ export function createLibraryStore(open: () => LibraryStorage | null): LibrarySt
 
   const emit = () => listeners.forEach((listener) => listener())
 
-  const saveData = (library: QrLibrary): { library: QrLibrary; status: PersistStatus } => {
+  const saveData = (library: QrLibrary, stored: ReadonlySet<string>): { library: QrLibrary; result: PersistResult } => {
     const storage = open()
     if (!storage) {
-      return { library, status: "failed" }
+      return { library, result: FAILED }
     }
-    const droppable = dropOrder(library)
-    for (let count = 0; count <= droppable.length; count++) {
-      const dropped = new Set(droppable.slice(0, count))
-      const candidate: QrLibrary =
-        count === 0
-          ? library
-          : {
-              ...library,
-              historico: library.historico.map((entry) => withoutImages(entry, dropped)),
-              templatesVisuais: library.templatesVisuais.map((template) => withoutImages(template, dropped)),
-            }
-      if (writeAll(storage, pack(candidate, reference), seen)) {
-        return { library: candidate, status: count === 0 ? "saved" : "savedWithoutImages" }
+    const whole = pack(library, reference)
+    if (writeAll(storage, whole, seen, false) || writeAll(storage, whole, seen, true)) {
+      return { library, result: SAVED }
+    }
+    const droppable = dropOrder(library, stored)
+    for (let count = 1; count <= droppable.length; count++) {
+      const semImagem = droppable.slice(0, count)
+      const dropped = new Set(semImagem)
+      const candidate: QrLibrary = {
+        ...library,
+        historico: library.historico.map((entry) => withoutImages(entry, dropped)),
+        templatesVisuais: library.templatesVisuais.map((template) => withoutImages(template, dropped)),
+      }
+      if (writeAll(storage, pack(candidate, reference), seen, true)) {
+        return { library: candidate, result: { status: "saved", semImagem, novos: semImagem.filter((image) => !stored.has(image)) } }
       }
     }
-    return { library, status: "failed" }
+    return { library, result: FAILED }
   }
 
-  const saveTypes = (types: readonly TipoConteudoQR[]): PersistStatus => {
+  const saveTypes = (types: readonly TipoConteudoQR[]): boolean => {
     try {
       const storage = open()
-      if (!storage) {
-        return "failed"
-      }
-      storage.setItem(STORAGE_KEYS.visibleTypes, JSON.stringify(types))
-      storage.setItem(STORAGE_KEYS.visibleTypesVersion, "2")
-      return "saved"
+      storage?.setItem(STORAGE_KEYS.visibleTypes, JSON.stringify(types))
+      storage?.setItem(STORAGE_KEYS.visibleTypesVersion, "2")
+      return storage !== null
     } catch {
-      return "failed"
+      return false
     }
   }
 
@@ -273,26 +268,26 @@ export function createLibraryStore(open: () => LibraryStorage | null): LibrarySt
       const previous = ensure()
       const changed = change(previous)
       if (changed === previous) {
-        return "saved"
+        return SAVED
       }
       const next: QrLibrary = {
         historico: trimHistory(changed.historico),
         templatesVisuais: changed.templatesVisuais.slice(0, TEMPLATE_LIMIT),
         tiposVisiveis: changed.tiposVisiveis.length > 0 ? changed.tiposVisiveis : DEFAULT_VISIBLE_TYPES,
       }
-      let status: PersistStatus = "saved"
+      let result = SAVED
       current = next
       if (changed.historico !== previous.historico || changed.templatesVisuais !== previous.templatesVisuais) {
-        const result = saveData(next)
-        current = result.library
-        status = result.status
+        const saved = saveData(next, allImages(previous))
+        current = saved.library
+        result = saved.result
       }
-      if (changed.tiposVisiveis !== previous.tiposVisiveis && saveTypes(next.tiposVisiveis) === "failed") {
-        status = "failed"
+      if (changed.tiposVisiveis !== previous.tiposVisiveis && !saveTypes(next.tiposVisiveis)) {
+        result = { ...result, status: "failed" }
       }
       seen = readRaw()
       emit()
-      return status
+      return result
     },
   }
 }

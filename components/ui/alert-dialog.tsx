@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
-import { buttonVariants } from "@/components/ui/button"
+import { buttonVariants, type ButtonProps } from "@/components/ui/button"
 import { overlayClassName, surfaceClassName, useReturnFocus } from "@/components/ui/dialog"
 
 import { cn } from "@/lib/utils"
@@ -40,8 +40,12 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">)
   return <div className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)} {...props} />
 }
 
-function AlertDialogAction({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Action>) {
-  return <AlertDialogPrimitive.Action className={cn(buttonVariants({ variant: "destructive" }), "h-11 sm:h-10", className)} {...props} />
+interface AlertDialogActionProps extends React.ComponentProps<typeof AlertDialogPrimitive.Action> {
+  variant?: ButtonProps["variant"]
+}
+
+function AlertDialogAction({ className, variant = "destructive", ...props }: AlertDialogActionProps) {
+  return <AlertDialogPrimitive.Action className={cn(buttonVariants({ variant }), "h-11 sm:h-10", className)} {...props} />
 }
 
 function AlertDialogCancel({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) {

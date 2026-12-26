@@ -8,7 +8,7 @@ import { toast } from "@/hooks/use-toast"
 import type { TranslationValue } from "@/lib/i18n"
 import { MESSAGES } from "@/lib/messages"
 import { BACKGROUND_LIMITS, ImageReadFailure, LOGO_LIMITS, readImageFile } from "@/lib/qr/image"
-import type { PersistStatus, QrLibrary } from "@/lib/qr/library"
+import { withoutImages, type PersistResult, type QrLibrary } from "@/lib/qr/library"
 import { appearanceFrom, visualFrom } from "@/lib/qr/look"
 import { strongestLevel, usableLevel } from "@/lib/qr/matrix"
 import { buildQrEventPayload, type QrEventPayload } from "@/lib/qr/monitoring"
@@ -22,8 +22,9 @@ import {
   longestTextField,
   putBack,
   recordGeneration,
+  restoreEntry,
   stageCode,
-  syncVisual,
+  syncEntry,
   tileFor,
   toggleFavorite,
   visualFromEntry,
@@ -87,7 +88,8 @@ export function useQrStudio(siteUrl: string) {
   const library = useQrLibrary()
   const [draft, setDraft] = useState<Draft>(INITIAL_DRAFT)
   const [enviando, setEnviando] = useState<Record<UploadKind, boolean>>({ logo: false, fundo: false })
-  const avisosDados = useRef(new Set<PersistStatus>())
+  const falhaAvisada = useRef(false)
+  const semEspaco = useRef<ReadonlySet<string>>(new Set())
   const pedidos = useRef<Record<UploadKind, number>>({ logo: 0, fundo: 0 })
   const vezes = useRef(0)
 
@@ -103,21 +105,25 @@ export function useQrStudio(siteUrl: string) {
 
   const conteudoAdiado = useDeferredValue(conteudo)
   const vivo = useMemo(() => livePayload(tipo, conteudoAdiado, { language, siteUrl }), [conteudoAdiado, language, siteUrl, tipo])
-  const { estado, valor } = stageCode(gerado, tipo, conteudo, vivo, siteUrl)
+  const { estado, valor } = stageCode(gerado, tipo, conteudo, vivo?.valor ?? null, siteUrl)
+  const rotulo = vivo?.rotulo
   const palco = useMemo(() => ({ estado, valor }), [estado, valor])
 
   const erro = useMemo(() => draft.erro && { field: draft.erro.field, message: t(draft.erro.texto) }, [draft.erro, t])
 
-  const avisarFalha = useCallback(
-    (status: PersistStatus) => {
-      if (status === "saved" || avisosDados.current.has(status)) {
+  const avisarGravacao = useCallback(
+    ({ status, semImagem, novos }: PersistResult) => {
+      semEspaco.current = new Set([...semEspaco.current, ...novos])
+      if (status === "failed" ? falhaAvisada.current : semImagem.length === 0) {
         return
       }
-      avisosDados.current.add(status)
+      falhaAvisada.current ||= status === "failed"
       toast({
         variant: status === "failed" ? "destructive" : "default",
         title: t(MESSAGES.storageTitle),
-        description: t(status === "failed" ? MESSAGES.storageFailed : MESSAGES.storageWithoutImages),
+        description: t(
+          status === "failed" ? MESSAGES.storageFailed : novos.length > 0 ? MESSAGES.storageWithoutNewImage : MESSAGES.storageWithoutImages,
+        ),
       })
     },
     [t],
@@ -125,11 +131,9 @@ export function useQrStudio(siteUrl: string) {
 
   const salvar = useCallback(
     (change: (current: QrLibrary) => QrLibrary) => {
-      const { status } = changeLibrary((current) => ({ library: change(current), result: undefined }))
-      avisarFalha(status)
-      return status
+      avisarGravacao(changeLibrary((current) => ({ library: change(current), result: undefined })).gravacao)
     },
-    [avisarFalha],
+    [avisarGravacao],
   )
 
   useEffect(() => {
@@ -139,26 +143,32 @@ export function useQrStudio(siteUrl: string) {
   }, [draft.erro])
 
   useEffect(() => {
-    if (!geradoId || estado !== "pronto") {
+    if (!geradoId || estado !== "pronto" || rotulo === undefined) {
       return
     }
-    const timer = window.setTimeout(() => {
-      const { status, result } = changeLibrary((current) => {
-        const synced = syncVisual(current.historico, geradoId, visual, clock())
+    const sincronizar = () => {
+      const { gravacao, result } = changeLibrary((current) => {
+        const edicao = { visual: withoutImages(visual, semEspaco.current), conteudo, rotulo }
+        const synced = syncEntry(current.historico, geradoId, edicao, clock())
         return {
           library: synced.historico === current.historico ? current : { ...current, historico: synced.historico },
           result: synced.id,
         }
       })
-      avisarFalha(status)
+      avisarGravacao(gravacao)
       if (result !== geradoId) {
         setDraft((current) =>
           current.gerado?.id === geradoId ? { ...current, gerado: { ...current.gerado, id: result } } : current,
         )
       }
-    }, SYNC_DELAY_MS)
-    return () => window.clearTimeout(timer)
-  }, [avisarFalha, estado, geradoId, visual])
+    }
+    const timer = window.setTimeout(sincronizar, SYNC_DELAY_MS)
+    window.addEventListener("pagehide", sincronizar)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener("pagehide", sincronizar)
+    }
+  }, [avisarGravacao, conteudo, estado, geradoId, rotulo, visual])
 
   const mudarConteudo = useCallback<ChangeContentField>((field, value) => {
     setDraft((current) => ({ ...current, conteudo: { ...current.conteudo, [field]: value }, erro: null }))
@@ -216,7 +226,8 @@ export function useQrStudio(siteUrl: string) {
 
     const nivel = usableLevel(result.value, aparencia.nivelCorrecaoErro)
     const usado: QrContentFields = tipo === "url" ? { ...conteudo, inputUrl: result.value } : conteudo
-    const { status, result: entrada } = changeLibrary((current) => {
+    semEspaco.current = new Set()
+    const { gravacao, result: entrada } = changeLibrary((current) => {
       const recorded = recordGeneration(
         current.historico,
         { tipo, valor: result.value, rotulo: result.label, conteudo: usado, visual: { ...visualFrom(aparencia), nivel } },
@@ -244,9 +255,9 @@ export function useQrStudio(siteUrl: string) {
     if (nivel !== aparencia.nivelCorrecaoErro) {
       toast({ title: t(MESSAGES.levelLoweredTitle), description: t(MESSAGES.levelLowered(nivel)) })
     }
-    avisarFalha(status)
+    avisarGravacao(gravacao)
     reportGenerated(buildQrEventPayload(entrada, language, window.matchMedia(PHONE_QUERY).matches ? "mobile" : "desktop"))
-  }, [aparencia, avisarFalha, conteudo, language, siteUrl, t, tipo])
+  }, [aparencia, avisarGravacao, conteudo, language, siteUrl, t, tipo])
 
   const limparConteudo = useCallback(() => {
     setDraft((current) => ({
@@ -292,6 +303,7 @@ export function useQrStudio(siteUrl: string) {
         ...current,
         tipo: lido.tipo,
         conteudo: { ...current.conteudo, ...contentDefaultsFor(lido.tipo), ...lido.conteudo },
+        gerado: null,
         erro: null,
       }))
       salvar((current) => ({ ...current, tiposVisiveis: withVisibleType(lido.tipo, current.tiposVisiveis) }))
@@ -341,19 +353,19 @@ export function useQrStudio(siteUrl: string) {
 
   const alternarFavorito = useCallback(
     (id: string) => {
-      const { status, result: cheio } = changeLibrary((current) => {
+      const { gravacao, result: cheio } = changeLibrary((current) => {
         const entry = current.historico.find((item) => item.id === id)
         const full = !entry?.favorite && current.historico.filter((item) => item.favorite).length >= FAVORITE_LIMIT
         return !entry || full
           ? { library: current, result: full }
           : { library: { ...current, historico: toggleFavorite(current.historico, id) }, result: false }
       })
-      avisarFalha(status)
+      avisarGravacao(gravacao)
       if (cheio) {
         toast({ variant: "destructive", title: t(MESSAGES.favoriteLimitTitle), description: t(MESSAGES.favoriteLimit(FAVORITE_LIMIT)) })
       }
     },
-    [avisarFalha, t],
+    [avisarGravacao, t],
   )
 
   const salvarEtiquetas = useCallback(
@@ -368,20 +380,27 @@ export function useQrStudio(siteUrl: string) {
 
   const apagarDoHistorico = useCallback(
     (id: string): (() => void) | null => {
-      const { status, result: posicao } = changeLibrary((current) => ({
+      const { gravacao, result: posicao } = changeLibrary((current) => ({
         library: { ...current, historico: current.historico.filter((entry) => entry.id !== id) },
         result: current.historico.findIndex((entry) => entry.id === id),
       }))
-      avisarFalha(status)
+      avisarGravacao(gravacao)
       const apagado = library.historico.find((entry) => entry.id === id)
       if (!apagado || posicao < 0) {
         return null
       }
       return () => {
-        salvar((current) => ({ ...current, historico: putBack(current.historico, apagado, posicao) }))
+        const volta = changeLibrary((current) => {
+          const { historico, semEstrela } = restoreEntry(current.historico, apagado, posicao)
+          return { library: { ...current, historico }, result: semEstrela }
+        })
+        avisarGravacao(volta.gravacao)
+        if (volta.result) {
+          toast({ title: t(MESSAGES.favoriteLimitTitle), description: t(MESSAGES.restoredWithoutStar(FAVORITE_LIMIT)) })
+        }
       }
     },
-    [avisarFalha, library.historico, salvar],
+    [avisarGravacao, library.historico, t],
   )
 
   const mudarTiposVisiveis = useCallback(
@@ -393,7 +412,7 @@ export function useQrStudio(siteUrl: string) {
 
   const salvarModelo = useCallback(
     (nome: string, id?: string): boolean => {
-      const { status, result: situacao } = changeLibrary((current) => {
+      const { gravacao, result: situacao } = changeLibrary((current) => {
         const existing = id ? current.templatesVisuais.find((item) => item.id === id) : undefined
         if (!existing && current.templatesVisuais.length >= TEMPLATE_LIMIT) {
           return { library: current, result: "cheio" as const }
@@ -420,12 +439,14 @@ export function useQrStudio(siteUrl: string) {
         toast({ variant: "destructive", title: t(MESSAGES.templateLimitTitle), description: t(MESSAGES.templateLimit(TEMPLATE_LIMIT)) })
         return false
       }
+      const { status, semImagem, novos } = gravacao
+      const perda = novos.length > 0 ? MESSAGES.storageWithoutNewImage : semImagem.length > 0 ? MESSAGES.storageWithoutImages : null
       if (status === "failed") {
         toast({ variant: "destructive", title: t(MESSAGES.storageTitle), description: t(MESSAGES.storageFailed) })
       } else {
         toast({
           title: t(situacao === "salvo" ? MESSAGES.templateSavedTitle : MESSAGES.templateUpdatedTitle),
-          description: status === "saved" ? undefined : t(MESSAGES.storageWithoutImages),
+          description: perda ? t(perda) : undefined,
         })
       }
       return true
@@ -461,12 +482,22 @@ export function useQrStudio(siteUrl: string) {
         action: {
           label: t(MESSAGES.undo),
           onClick: () => {
-            salvar((current) => ({ ...current, templatesVisuais: putBack(current.templatesVisuais, modelo, posicao) }))
+            const volta = changeLibrary((current) => {
+              const cheio = current.templatesVisuais.length >= TEMPLATE_LIMIT
+              return {
+                library: cheio ? current : { ...current, templatesVisuais: putBack(current.templatesVisuais, modelo, posicao) },
+                result: cheio,
+              }
+            })
+            avisarGravacao(volta.gravacao)
+            if (volta.result) {
+              toast({ variant: "destructive", title: t(MESSAGES.templateLimitTitle), description: t(MESSAGES.templateLimit(TEMPLATE_LIMIT)) })
+            }
           },
         },
       })
     },
-    [library.templatesVisuais, salvar, t],
+    [avisarGravacao, library.templatesVisuais, salvar, t],
   )
 
   const enviarImagem = useCallback(

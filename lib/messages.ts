@@ -16,9 +16,14 @@ export const MESSAGES = {
   }),
   storageTitle: { pt: "Pouco espaço no navegador", en: "Not enough browser storage", es: "Poco espacio en el navegador" },
   storageWithoutImages: {
-    pt: "Para caber, tiramos o logo e a foto dos itens mais antigos do histórico.",
-    en: "To make room, we removed the logo and photo from the oldest history items.",
-    es: "Para que quepa, quitamos el logo y la foto de los elementos más antiguos del historial.",
+    pt: "Para caber, tiramos o logo ou a foto de itens guardados antes.",
+    en: "To make room, we removed the logo or photo from items saved earlier.",
+    es: "Para que quepa, quitamos el logo o la foto de elementos guardados antes.",
+  },
+  storageWithoutNewImage: {
+    pt: "Este item foi guardado sem o logo ou a foto. Para abrir espaço, apague favoritos ou modelos com imagem.",
+    en: "This item was saved without its logo or photo. To make room, delete favorites or templates with images.",
+    es: "Este elemento se guardó sin el logo o la foto. Para liberar espacio, borra favoritos o modelos con imagen.",
   },
   storageFailed: {
     pt: "O navegador não deixou salvar. O que você fizer agora some quando a página fechar.",
@@ -46,6 +51,11 @@ export const MESSAGES = {
     pt: `Você já tem ${max} favoritos. Tire a estrela de um para marcar outro.`,
     en: `You already have ${max} favorites. Unstar one to add another.`,
     es: `Ya tienes ${max} favoritos. Quita la estrella de uno para marcar otro.`,
+  }),
+  restoredWithoutStar: (max: number): TranslationValue => ({
+    pt: `O item voltou sem a estrela, porque você já tem ${max} favoritos.`,
+    en: `The item is back without its star, because you already have ${max} favorites.`,
+    es: `El elemento volvió sin la estrella, porque ya tienes ${max} favoritos.`,
   }),
   templateSavedTitle: { pt: "Modelo salvo", en: "Template saved", es: "Modelo guardado" },
   templateUpdatedTitle: { pt: "Modelo atualizado", en: "Template updated", es: "Modelo actualizado" },
