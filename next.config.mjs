@@ -26,7 +26,7 @@ const securityHeaders = [
     value: "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()",
   },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+  { key: "Strict-Transport-Security", value: "max-age=63072000" },
 ]
 
 /** @type {import('next').NextConfig} */

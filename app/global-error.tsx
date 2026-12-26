@@ -2,11 +2,10 @@
 
 import { useEffect } from "react"
 import { LOCALE_TAGS, type TranslationValue } from "@/lib/i18n"
-import { HOME_PATH, isLoadFailure, usePageLanguage, useSavedTheme } from "@/lib/page-error"
+import { HOME_PATH, usePageLanguage, useSavedTheme } from "@/lib/page-error"
 
 interface GlobalErrorProps {
   error: Error & { digest?: string }
-  retry: () => void
 }
 
 const TEXTS = {
@@ -34,7 +33,7 @@ const STYLES = `
 .erro-geral button:focus-visible,.erro-geral a:focus-visible{outline:2px solid #a855f7;outline-offset:2px}
 `
 
-export default function GlobalError({ error, retry }: GlobalErrorProps) {
+export default function GlobalError({ error }: GlobalErrorProps) {
   const language = usePageLanguage()
   const theme = useSavedTheme()
 
@@ -55,7 +54,7 @@ export default function GlobalError({ error, retry }: GlobalErrorProps) {
             <h1>{TEXTS.title[language]}</h1>
             <p>{TEXTS.description[language]}</p>
             <nav>
-              <button type="button" onClick={() => (isLoadFailure(error) ? window.location.reload() : retry())}>
+              <button type="button" onClick={() => window.location.reload()}>
                 {TEXTS.retry[language]}
               </button>
               <a href={HOME_PATH}>{TEXTS.home[language]}</a>
