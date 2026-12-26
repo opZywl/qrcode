@@ -167,6 +167,24 @@ describe("cópia para usar sem internet", () => {
     expect(await (await worker.ask("/", { mode: "navigate" }))?.text()).toBe(page(CHUNK))
   })
 
+  it("termina a cópia que o navegador deixou pela metade ao fechar", async () => {
+    const pages = { "/": page(CHUNK), [CHUNK]: "codigo", [ICON]: "icone" }
+    serve(pages)
+    const closed = start("1", [CHUNK, ICON])
+    const answered = network.getMockImplementation()
+    network.mockImplementation(async (input) => (input === ICON ? new Promise(() => undefined) : (answered?.(input) as Promise<Response>)))
+    await closed.ask("/", { mode: "navigate" })
+    await vi.waitFor(async () => expect(await stores.match(CHUNK)).toBeDefined())
+
+    serve(pages)
+    const worker = start("1", [CHUNK, ICON])
+    await worker.ask("/", { mode: "navigate" })
+    await worker.settled()
+    network.mockRejectedValue(new TypeError("sem rede"))
+    expect(await (await worker.ask("/", { mode: "navigate" }))?.text()).toBe(page(CHUNK))
+    expect(await (await worker.ask(ICON))?.text()).toBe("icone")
+  })
+
   it("no computador de quem desenvolve, espera o servidor que demora", async () => {
     serve({ "/": page(CHUNK), [CHUNK]: "codigo" })
     const worker = start("1", [CHUNK], "localhost")

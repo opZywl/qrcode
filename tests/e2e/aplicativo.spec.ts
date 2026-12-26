@@ -153,6 +153,7 @@ test("fora do aplicativo, um link de outro site não abre a câmera nem preenche
 
   await gerador.abrir("/?abrir=leitor")
   await expect(page).toHaveURL(/\/$/)
+  await page.waitForTimeout(1_500)
   await expect(page.getByRole("dialog")).toBeHidden()
 
   const guardados = () => page.evaluate(() => Object.values({ ...localStorage }).join())

@@ -29,8 +29,9 @@ async function fetchFile(file) {
 async function saveCopy() {
   const cache = await caches.open(CACHE)
   try {
-    await cache.put(HOME, await fetchHome())
+    const home = await fetchHome()
     await Promise.all(FILES.map(async (file) => cache.put(file, await fetchFile(file))))
+    await cache.put(HOME, home)
   } catch (error) {
     await caches.delete(CACHE)
     throw error
