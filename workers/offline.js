@@ -10,7 +10,7 @@ async function fetchHome() {
   const response = await fetch(HOME, { cache: "reload" })
   const html = await response.clone().text()
   const used = html.match(/\/_next\/static\/[\w./~-]+\.(?:js|css|woff2)/g) ?? []
-  if (!response.ok || used.some((file) => !FILES.includes(file))) {
+  if (!response.ok || used.length === 0 || used.some((file) => !FILES.includes(file))) {
     throw new Error("home")
   }
   return response
@@ -19,7 +19,7 @@ async function fetchHome() {
 async function fetchFile(file) {
   const saved = file.startsWith(STATIC) ? await caches.match(file) : undefined
   const response = saved ?? (await fetch(file))
-  if (!response.ok) {
+  if (!response.ok || response.headers.get("Content-Type")?.includes("text/html")) {
     throw new Error(file)
   }
   return response
@@ -44,11 +44,18 @@ async function activate() {
 }
 
 async function findSaved(file) {
-  const current = await caches.open(CACHE)
-  return (await current.match(file)) ?? caches.match(file)
+  try {
+    const current = await caches.open(CACHE)
+    return (await current.match(file)) ?? (await caches.match(file))
+  } catch {
+    return undefined
+  }
 }
 
 async function openHome(event) {
+  if (!new URL(event.request.url).searchParams.has("recebido")) {
+    event.waitUntil(caches.delete(SHARED).catch(() => undefined))
+  }
   const online = fetch(event.request)
   const settled = online.catch(() => undefined)
   event.waitUntil(settled)
@@ -93,7 +100,7 @@ self.addEventListener("fetch", (event) => {
     return
   }
   if (request.method === "POST" && pathname === SHARE) {
-    event.respondWith(receiveShare(request))
+    event.respondWith(receiveShare(request).catch(() => Response.redirect(`${HOME}?abrir=leitor`, 303)))
   }
   if (request.method !== "GET") {
     return

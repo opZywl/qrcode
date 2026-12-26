@@ -133,6 +133,24 @@ describe("cópia para usar sem internet", () => {
     expect(await stores.keys()).toEqual([])
   })
 
+  it("não guarda a página de uma rede que responde no lugar do site", async () => {
+    const portal = () => new Response("<html>Aceite os termos</html>", { headers: { "Content-Type": "text/html" } })
+    network.mockImplementation(async () => portal())
+    await expect(start("1", [CHUNK]).life("install")).rejects.toThrow()
+    network.mockImplementation(async (input) => (input === "/" ? new Response(page(CHUNK)) : portal()))
+    await expect(start("1", [CHUNK]).life("install")).rejects.toThrow()
+    expect(await stores.keys()).toEqual([])
+  })
+
+  it("usa a rede quando o navegador não abre os arquivos guardados", async () => {
+    serve({ "/": page(CHUNK), [CHUNK]: "codigo" })
+    const worker = start("1", [CHUNK])
+    vi.spyOn(stores, "open").mockRejectedValue(new Error("disco"))
+    vi.spyOn(stores, "delete").mockRejectedValue(new Error("disco"))
+    expect(await (await worker.ask(CHUNK))?.text()).toBe("codigo")
+    expect(await (await worker.ask("/", { mode: "navigate" }))?.text()).toBe(page(CHUNK))
+  })
+
   it("na versão nova, baixa só o que mudou e mantém a anterior para as abas abertas", async () => {
     serve({ "/": page(CHUNK), [CHUNK]: "codigo", [OTHER_CHUNK]: "novo" })
     for (const [version, files] of [["1", [CHUNK]], ["2", [CHUNK]], ["3", [CHUNK, OTHER_CHUNK]]] as const) {
@@ -183,6 +201,19 @@ describe("compartilhar com o aplicativo", () => {
     const { answer, saved } = await share({ titulo: "Título", texto: "Texto", link: "https://lucas-lima.xyz" })
     expect(answer?.headers.get("Location")).toBe("/?recebido=texto")
     expect(await saved?.text()).toBe("https://lucas-lima.xyz")
+  })
+
+  it("abre o leitor vazio quando não há espaço para guardar a imagem", async () => {
+    vi.spyOn(FakeCache.prototype, "put").mockRejectedValueOnce(new DOMException("cheio", "QuotaExceededError"))
+    const { answer } = await share({ imagem: new File(["foto"], "foto.png", { type: "image/png" }) })
+    expect(answer?.headers.get("Location")).toBe("/?abrir=leitor")
+  })
+
+  it("apaga na visita seguinte o que a página não chegou a abrir", async () => {
+    await share({ texto: "segredo" })
+    serve({ "/": page(CHUNK) })
+    await start("1", [CHUNK]).ask("/", { mode: "navigate" })
+    expect(await stores.keys()).toEqual([])
   })
 
   it("volta para a página inicial se não veio nada", async () => {
