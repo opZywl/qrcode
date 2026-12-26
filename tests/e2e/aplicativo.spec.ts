@@ -75,11 +75,11 @@ test("depois do primeiro código, o navegador guarda a página inteira", { tag: 
   await gerador.campo("inputUrl").fill(LINK)
   await gerador.gerar()
   await copiaGuardada(page)
-  const guardados = await page.evaluate(async () => {
+  const { guardados, codigo } = await page.evaluate(async () => {
     const nome = (await caches.keys()).find((chave) => chave.startsWith("qrcode-")) ?? ""
-    return (await (await caches.open(nome)).keys()).map(({ url }) => new URL(url).pathname)
+    const guardados = (await (await caches.open(nome)).keys()).map(({ url }) => new URL(url).pathname)
+    return { guardados, codigo: await (await fetch("/sw.js")).text() }
   })
-  const codigo = await (await page.request.get("/sw.js")).text()
   const listados: string[] = JSON.parse(/const FILES = (\[.*\])/.exec(codigo)?.[1] ?? "[]")
   expect(guardados.toSorted()).toEqual(["/", ...listados].toSorted())
   await page.reload()

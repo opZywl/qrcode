@@ -59,7 +59,7 @@ What you save shows up on the page right away. No key is needed: `DISCORD_WEBHOO
    |---|---|
    | Drawing, formats or reading, in `lib/qr/` | Write a test next to the file, and read the code with a phone |
    | A screen | Run `npm run test:e2e`, then look at it on a phone and on a PC, in the dark and light themes and in the three languages |
-   | The offline copy, in `workers/offline.js` | Run `npm run test:e2e`. `npm run dev` doesn't use the copy, so try it with `.\dev.cmd prod` |
+   | The offline copy, in `workers/offline.js` | Run `npm run test:e2e`. `npm run dev` doesn't use the copy, so try it with `.\dev.cmd prod`. Once it is live, run `npx playwright test aplicativo --project=chromium` with `E2E_BASE_URL` set to the address of the site, because each host keeps the files in its own way |
    | Dependencies or `next.config.mjs` | Run `.\dev.cmd check`, which builds the site and runs `npm audit` too |
    | Something the README shows | Open the site and run `npm run captures` |
 

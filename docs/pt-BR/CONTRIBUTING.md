@@ -59,7 +59,7 @@ O que você salva aparece na página na hora. Não precisa de nenhuma chave: a `
    |---|---|
    | Desenho, formatos ou leitura, em `lib/qr/` | Escreva um teste ao lado do arquivo e leia o código com um celular |
    | Uma tela | Rode `npm run test:e2e` e depois olhe no celular e no computador, nos temas escuro e claro e nos três idiomas |
-   | A cópia sem internet, em `workers/offline.js` | Rode `npm run test:e2e`. O `npm run dev` não usa a cópia: experimente com `.\dev.cmd prod` |
+   | A cópia sem internet, em `workers/offline.js` | Rode `npm run test:e2e`. O `npm run dev` não usa a cópia: experimente com `.\dev.cmd prod`. Depois de publicar, rode `npx playwright test aplicativo --project=chromium` com a `E2E_BASE_URL` no endereço do site, porque cada hospedagem guarda os arquivos de um jeito |
    | Dependências ou o `next.config.mjs` | Rode `.\dev.cmd check`, que também compila o site e roda o `npm audit` |
    | Algo que o README mostra | Abra o site e rode `npm run captures` |
 
