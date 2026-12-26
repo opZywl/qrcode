@@ -82,6 +82,7 @@ cd qrcode
 | `.\dev.cmd` | Starts the site for development. What you save shows up on the page right away. |
 | `.\dev.cmd prod` | Builds and serves the final version, the same one that goes online. |
 | `.\dev.cmd check` | Runs types, lint, tests, build and `npm audit`, and opens nothing. |
+| `.\dev.cmd telas` | Tests the screens on Chromium, Firefox and Safari, on a computer and on a phone. Downloads the test browsers the first time. |
 | `.\dev.cmd dev 4000` | Uses another port. It works with `prod` too. |
 | `.\dev.cmd ajuda` | Shows the options. |
 
@@ -97,6 +98,8 @@ flowchart LR
   D -. summary only .-> H["/api/qr-events<br>Discord, optional"]
   D --> F[PNG, SVG, copy and share]
   D --> G[This browser only<br>history and templates]
+  I[Camera or photo] --> J[Reader<br>ZXing in WebAssembly]
+  J --> A
 ```
 
 There is no database. Everything on this chart runs in the browser, except `/api/qr-events`.
@@ -110,6 +113,11 @@ There is no database. Everything on this chart runs in the browser, except `/api
 - **Long content.** When it doesn't fit the correction level you chose, the level goes down to the strongest one that fits. The limit is 2,953 bytes.
 
 The code and the frame are vectors in the SVG. A logo or a photo goes in as an image, and the text of the frame uses Arial.
+
+### A reader that finds the code
+- **Bad photos work too.** The reader is ZXing C++, compiled to WebAssembly. It reads photos that are blurred, dark, tilted, grainy or with inverted colors. Where WebAssembly doesn't run, jsQR takes its place.
+- **The screen never freezes.** Reading runs apart from the page. Change the photo or close the dialog halfway, and it stops right there.
+- **Downloaded only when you need it.** The reader arrives when you open **Scan**, and nothing you read leaves the browser.
 
 ### What goes inside
 | Type | Format | What the site checks |
@@ -172,6 +180,8 @@ Run `.\dev.cmd` once before anything else: it installs what the commands below n
 | `npm run lint` | ESLint |
 | `npm test` | Unit tests. They draw codes in every shape and frame and read them back. |
 | `npm run check` | The three above, in a row |
+| `npm run test:coverage` | Unit tests, with a report of the lines they cover |
+| `npm run test:e2e` | Screen tests on Chromium, Firefox and Safari, on a computer and on a phone. The command downloads the test browsers and builds the site first. |
 | `npm run captures` | Takes the pictures of this page again |
 
 [CI](.github/workflows/ci.yml) runs types, lint, tests and build on each push.
@@ -183,8 +193,10 @@ components/qr-code/  form, looks, stage and history
 components/scanner/  camera, image and result
 components/ui/       buttons, fields, dialogs and tabs
 hooks/               state of the generator, export and history
-lib/qr/              formats, drawing, reading test and storage
+lib/qr/              formats, drawing, reading and storage
+workers/             reader, which runs apart from the page
 public/              fonts and icons
+tests/               tests of the screens and of the documents
 scripts/             pictures of this page
 ```
 

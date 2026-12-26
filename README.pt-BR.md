@@ -82,6 +82,7 @@ O `dev.cmd` confere o computador, instala o que falta, sobe o site, espera ele r
 | `.\dev.cmd` | Sobe o site para desenvolvimento. O que você salva aparece na página na hora. |
 | `.\dev.cmd prod` | Compila e serve a versão final, a mesma que vai ao ar. |
 | `.\dev.cmd check` | Roda tipos, lint, testes, build e `npm audit`, sem abrir nada. |
+| `.\dev.cmd telas` | Testa as telas no Chromium, no Firefox e no Safari, no computador e no celular. Baixa os navegadores de teste na primeira vez. |
 | `.\dev.cmd dev 4000` | Usa outra porta. Vale para `prod` também. |
 | `.\dev.cmd ajuda` | Mostra as opções. |
 
@@ -97,6 +98,8 @@ flowchart LR
   D -. só um resumo .-> H["/api/qr-events<br>Discord, opcional"]
   D --> F[PNG, SVG, copiar e compartilhar]
   D --> G[Só este navegador<br>histórico e modelos]
+  I[Câmera ou foto] --> J[Leitor<br>ZXing em WebAssembly]
+  J --> A
 ```
 
 Não há banco de dados. Tudo neste desenho roda no navegador, menos `/api/qr-events`.
@@ -110,6 +113,11 @@ Não há banco de dados. Tudo neste desenho roda no navegador, menos `/api/qr-ev
 - **Conteúdo longo.** Quando ele não cabe na correção escolhida, ela desce para a mais forte que couber. O limite é de 2.953 bytes.
 
 No SVG, o código e a moldura são vetores. O logo e a foto entram como imagem, e o texto da moldura usa Arial.
+
+### Um leitor que acha o código
+- **Foto ruim também serve.** O leitor é o ZXing C++, compilado para WebAssembly. Ele lê foto borrada, escura, torta, granulada ou com as cores invertidas. Onde o WebAssembly não roda, o jsQR entra no lugar.
+- **A tela não trava.** A leitura roda separada da página. Se você troca de foto ou fecha a janela no meio, ela para na hora.
+- **Só baixa quando você precisa.** O leitor chega quando você abre **Escanear**, e nada do que você lê sai do navegador.
 
 ### O que vai dentro
 | Tipo | Formato | O que o site confere |
@@ -172,6 +180,8 @@ Rode o `.\dev.cmd` uma vez antes de tudo: ele instala o que os comandos abaixo p
 | `npm run lint` | ESLint |
 | `npm test` | Testes de unidade. Eles desenham códigos em todas as formas e molduras e leem de volta. |
 | `npm run check` | Os três acima, em sequência |
+| `npm run test:coverage` | Testes de unidade, com o relatório de quais linhas eles cobrem |
+| `npm run test:e2e` | Testes de tela no Chromium, no Firefox e no Safari, no computador e no celular. O comando baixa os navegadores de teste e compila o site antes. |
 | `npm run captures` | Refaz as imagens desta página |
 
 O [CI](.github/workflows/ci.yml) roda tipos, lint, testes e build a cada push.
@@ -183,8 +193,10 @@ components/qr-code/  formulário, visuais, palco e histórico
 components/scanner/  câmera, imagem e resultado
 components/ui/       botões, campos, janelas e abas
 hooks/               estado do gerador, exportação e histórico
-lib/qr/              formatos, desenho, teste de leitura e armazenamento
+lib/qr/              formatos, desenho, leitura e armazenamento
+workers/             leitor, que roda separado da página
 public/              fontes e ícones
+tests/               testes de tela e dos documentos
 scripts/             imagens desta página
 ```
 

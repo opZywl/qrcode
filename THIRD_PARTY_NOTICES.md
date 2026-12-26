@@ -1,12 +1,13 @@
 # Avisos de terceiros
 
-A licença MIT do arquivo [LICENSE](LICENSE) cobre o código deste repositório. Os recursos abaixo são de terceiros, estão incluídos no repositório e seguem as licenças dos seus autores.
+A licença MIT do arquivo [LICENSE](LICENSE) cobre o código deste repositório. Os recursos abaixo são de terceiros e seguem as licenças dos seus autores. As fontes e os ícones estão no repositório. O leitor é instalado pelo npm e servido pelo site publicado.
 
 | Recurso | Arquivo | Autor | Licença |
 | --- | --- | --- | --- |
 | Space Grotesk | `public/fonts/spaceGroteskVariable.woff2` | The Space Grotesk Project Authors | SIL Open Font License 1.1 (texto abaixo) |
 | Glancyr | `public/fonts/glancyr700.woff2` | Freepik (desenho da Drizy Studio) | Termos da Freepik. Não é coberta pela MIT: quem reaproveitar o projeto precisa da própria licença de uso ou deve trocar a fonte. |
 | Lucide | Símbolo do QR Code, em `public`, `app/opengraph-image.png` e `docs/assets`, e ícones da interface | Lucide Icons and Contributors | ISC (texto abaixo) |
+| ZXing-C++, no pacote `zxing-wasm` | `zxing_reader.wasm`, o leitor de QR Code | Autores do [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) e Ze-Zheng Wu | [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) no ZXing-C++ e MIT no `zxing-wasm` (texto abaixo) |
 
 ## SIL Open Font License 1.1 (Space Grotesk)
 
@@ -127,3 +128,29 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
 Parte dos ícones da interface vem do projeto Feather, com licença MIT, Copyright (c) 2013-present Cole Bemis. O texto completo acompanha o pacote `lucide-react`.
+
+## Licença MIT (zxing-wasm)
+
+```text
+MIT License
+
+Copyright (c) 2023 Ze-Zheng Wu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

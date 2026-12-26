@@ -36,6 +36,8 @@ O que você salva aparece na página na hora. Não precisa de nenhuma chave: a `
 | `components/ui/` | Botões, campos, janelas e abas |
 | `hooks/` | Estado do gerador, exportação, teste de leitura e códigos salvos |
 | `lib/qr/` | Formatos, desenho, cores, leitura e armazenamento, cada um com o teste na mesma pasta |
+| `workers/` | O leitor, que roda separado da página |
+| `tests/` | Testes de tela, em `e2e/`, e dos links destes documentos |
 | `ferramentas/` | O que o `dev.cmd` roda |
 | `scripts/` | Imagens do README |
 
@@ -55,7 +57,7 @@ O que você salva aparece na página na hora. Não precisa de nenhuma chave: a `
    | Você alterou | Também |
    |---|---|
    | Desenho, formatos ou leitura, em `lib/qr/` | Escreva um teste ao lado do arquivo e leia o código com um celular |
-   | Uma tela | Olhe no celular e no computador, nos temas escuro e claro e nos três idiomas |
+   | Uma tela | Rode `npm run test:e2e` e depois olhe no celular e no computador, nos temas escuro e claro e nos três idiomas |
    | Dependências ou o `next.config.mjs` | Rode `.\dev.cmd check`, que também compila o site e roda o `npm audit` |
    | Algo que o README mostra | Abra o site e rode `npm run captures` |
 
@@ -66,6 +68,8 @@ O que você salva aparece na página na hora. Não precisa de nenhuma chave: a `
 ### O que os testes fazem
 
 O `npm test` não usa navegador nem internet. Ele desenha códigos com todos os tipos de ponto, canto e moldura, transforma em pixels e lê com a mesma biblioteca do site. Também confere o conteúdo de cada tipo, o Pix contra o exemplo do manual do Banco Central, e se o histórico salvo por versões antigas ainda abre.
+
+O `npm run test:e2e` abre o site compilado no Chromium, no Firefox e no Safari, no computador e no celular. Ele gera os 16 tipos, baixa cada arquivo e lê de volta com dois leitores. Também lê fotos difíceis, passa pelo histórico, pelos visuais e pelo teclado, e confere a acessibilidade com o axe. Qualquer erro no console do navegador reprova o teste.
 
 ## Regras do projeto
 
