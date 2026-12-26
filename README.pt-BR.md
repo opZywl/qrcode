@@ -4,6 +4,7 @@
 <p>Link, Wi-Fi, contato, evento, Pix e mais 11 tipos, desenhados no seu navegador. Sem cadastro, sem marca d'água e sem prazo de validade.</p>
 
 <a href="https://github.com/opZywl/qrcode/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/opZywl/qrcode/ci.yml?branch=main&label=build&color=9333ea&style=flat-square&labelColor=110f10" alt="Build"></a>
+<a href="https://github.com/opZywl/qrcode/actions/workflows/security.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/opZywl/qrcode/security.yml?branch=main&label=seguran%C3%A7a&color=9333ea&style=flat-square&labelColor=110f10" alt="Segurança"></a>
 <a href="https://qrcode-yzy.vercel.app"><img src="https://img.shields.io/badge/testar-online-9333ea?style=flat-square&labelColor=110f10" alt="Testar online"></a>
 <img src="https://img.shields.io/badge/Next.js-16-9333ea?style=flat-square&labelColor=110f10" alt="Next.js 16">
 <img src="https://img.shields.io/badge/React-19-9333ea?style=flat-square&labelColor=110f10" alt="React 19">
@@ -182,9 +183,10 @@ Rode o `.\dev.cmd` uma vez antes de tudo: ele instala o que os comandos abaixo p
 | `npm run check` | Os três acima, em sequência |
 | `npm run test:coverage` | Testes de unidade, com o relatório de quais linhas eles cobrem |
 | `npm run test:e2e` | Testes de tela no Chromium, no Firefox e no Safari, no computador e no celular. O comando baixa os navegadores de teste e compila o site antes. |
+| `npm run lighthouse` | Velocidade, acessibilidade, boas práticas e SEO do site compilado, no celular e no computador |
 | `npm run captures` | Refaz as imagens desta página |
 
-O [CI](.github/workflows/ci.yml) roda tipos, lint, testes e build a cada push.
+A cada pull request e a cada push na `main`, o [CI](.github/workflows/ci.yml) roda tudo isso no Linux: os testes de unidade no Node.js 22, 24 e 26, as telas no Chromium, no Firefox e no Safari, e o Lighthouse. O [Security](.github/workflows/security.yml) procura falhas no código, nos pacotes e nos próprios workflows. Os dois rodam de novo toda semana.
 
 ```
 dev.cmd              confere, instala e abre o site

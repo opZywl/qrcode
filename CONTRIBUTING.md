@@ -39,7 +39,8 @@ What you save shows up on the page right away. No key is needed: `DISCORD_WEBHOO
 | `workers/` | The reader, which runs apart from the page |
 | `tests/` | Tests of the screens, in `e2e/`, and of the links in these documents |
 | `ferramentas/` | What `dev.cmd` runs |
-| `scripts/` | Pictures of the README |
+| `scripts/` | Pictures of the README and Lighthouse |
+| `.github/` | What runs on GitHub: tests, security checks and package updates |
 
 ## Good places to start
 
@@ -63,13 +64,13 @@ What you save shows up on the page right away. No key is needed: `DISCORD_WEBHOO
 
 3. Write commits in the format `type: (scope) description`, for example `fix: (scanner) read codes with inverted colors`.
 4. If a screen changed, attach images of before and after, on a phone and on a PC.
-5. Open the pull request and fill in the template. CI must pass before the merge.
+5. Open the pull request and fill in the template. The **CI** and **Security** checks must pass before the merge. When a screen test fails, the report with the picture of the screen is attached to the run.
 
 ### What the tests do
 
 `npm test` needs neither a browser nor the internet. It draws codes with every kind of dot, corner and frame, turns them into pixels and reads them with the same library the site uses. It also checks the content of each type, the Pix code against the example in the Central Bank's manual, and that history saved by older versions still opens.
 
-`npm run test:e2e` opens the built site on Chromium, Firefox and Safari, on a computer and on a phone. It makes the 16 types, downloads each file and reads it back with two readers. It also reads hard photos, goes through the history, the looks and the keyboard, and checks accessibility with axe. Any error in the browser console fails the test.
+`npm run test:e2e` opens the built site on Chromium, Firefox and Safari, on a computer and on a phone. It makes the 16 types, downloads each file and reads it back with two readers. It also reads hard photos, goes through the history, the looks and the keyboard, and checks accessibility with axe. Any error in the browser console fails the test. On Linux, run `npx playwright install-deps` once before the first time.
 
 ## Project rules
 

@@ -41,6 +41,10 @@ A key that ends up in the code, in the git history or in the published files is 
 
 To erase everything, clear the site's data in your browser. Codes you have already downloaded or shared keep their content.
 
+## How the project checks itself
+
+On each push to `main`, on each pull request and once a week, GitHub runs CodeQL on the code, `npm audit` and the signatures of the packages, and actionlint and zizmor on the workflows. A pull request can't bring in a package with a known flaw. Dependabot opens the fixes, and waits seven days before it suggests an ordinary new version. Every action is pinned to an exact commit and gets only the permissions it needs.
+
 ## Out of scope
 
 - Flaws in Discord, Vercel, GitHub or in the services the links open. Report them to each one.

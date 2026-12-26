@@ -39,7 +39,8 @@ O que você salva aparece na página na hora. Não precisa de nenhuma chave: a `
 | `workers/` | O leitor, que roda separado da página |
 | `tests/` | Testes de tela, em `e2e/`, e dos links destes documentos |
 | `ferramentas/` | O que o `dev.cmd` roda |
-| `scripts/` | Imagens do README |
+| `scripts/` | Imagens do README e Lighthouse |
+| `.github/` | O que roda no GitHub: testes, verificações de segurança e atualização de pacotes |
 
 ## Por onde começar
 
@@ -63,13 +64,13 @@ O que você salva aparece na página na hora. Não precisa de nenhuma chave: a `
 
 3. Faça commits no formato `tipo: (escopo) descrição`, por exemplo `fix: (leitor) lê códigos com as cores invertidas`.
 4. Se alguma tela mudou, anexe imagens de antes e depois, no celular e no computador.
-5. Abra o pull request preenchendo o modelo. O CI precisa passar antes do merge.
+5. Abra o pull request preenchendo o modelo. As verificações **CI** e **Security** precisam passar antes do merge. Quando um teste de tela falha, o relatório com a foto da tela fica anexado à execução.
 
 ### O que os testes fazem
 
 O `npm test` não usa navegador nem internet. Ele desenha códigos com todos os tipos de ponto, canto e moldura, transforma em pixels e lê com a mesma biblioteca do site. Também confere o conteúdo de cada tipo, o Pix contra o exemplo do manual do Banco Central, e se o histórico salvo por versões antigas ainda abre.
 
-O `npm run test:e2e` abre o site compilado no Chromium, no Firefox e no Safari, no computador e no celular. Ele gera os 16 tipos, baixa cada arquivo e lê de volta com dois leitores. Também lê fotos difíceis, passa pelo histórico, pelos visuais e pelo teclado, e confere a acessibilidade com o axe. Qualquer erro no console do navegador reprova o teste.
+O `npm run test:e2e` abre o site compilado no Chromium, no Firefox e no Safari, no computador e no celular. Ele gera os 16 tipos, baixa cada arquivo e lê de volta com dois leitores. Também lê fotos difíceis, passa pelo histórico, pelos visuais e pelo teclado, e confere a acessibilidade com o axe. Qualquer erro no console do navegador reprova o teste. No Linux, rode `npx playwright install-deps` uma vez antes da primeira execução.
 
 ## Regras do projeto
 

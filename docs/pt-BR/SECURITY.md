@@ -41,6 +41,10 @@ Uma chave que vá parar no código, no histórico do git ou nos arquivos publica
 
 Para apagar tudo, limpe os dados do site no seu navegador. Os códigos que você já baixou ou compartilhou continuam com o conteúdo deles.
 
+## Como o projeto se confere
+
+A cada push na `main`, a cada pull request e uma vez por semana, o GitHub roda o CodeQL no código, o `npm audit` e a conferência das assinaturas nos pacotes, e o actionlint e o zizmor nos workflows. Um pull request não consegue trazer um pacote com falha conhecida. O Dependabot abre as correções e espera sete dias antes de sugerir uma versão nova comum. Cada action fica presa a um commit exato e só recebe as permissões de que precisa.
+
 ## Fora do escopo
 
 - Falhas do Discord, da Vercel, do GitHub ou dos serviços que os links abrem. Relate a cada um.

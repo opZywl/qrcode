@@ -4,6 +4,7 @@
 <p>Links, Wi-Fi, contacts, events, Pix and 11 more types, drawn in your browser. No sign-up, no watermark and no expiry date.</p>
 
 <a href="https://github.com/opZywl/qrcode/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/opZywl/qrcode/ci.yml?branch=main&label=build&color=9333ea&style=flat-square&labelColor=110f10" alt="Build"></a>
+<a href="https://github.com/opZywl/qrcode/actions/workflows/security.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/opZywl/qrcode/security.yml?branch=main&label=security&color=9333ea&style=flat-square&labelColor=110f10" alt="Security"></a>
 <a href="https://qrcode-yzy.vercel.app"><img src="https://img.shields.io/badge/try%20it-online-9333ea?style=flat-square&labelColor=110f10" alt="Try it online"></a>
 <img src="https://img.shields.io/badge/Next.js-16-9333ea?style=flat-square&labelColor=110f10" alt="Next.js 16">
 <img src="https://img.shields.io/badge/React-19-9333ea?style=flat-square&labelColor=110f10" alt="React 19">
@@ -182,9 +183,10 @@ Run `.\dev.cmd` once before anything else: it installs what the commands below n
 | `npm run check` | The three above, in a row |
 | `npm run test:coverage` | Unit tests, with a report of the lines they cover |
 | `npm run test:e2e` | Screen tests on Chromium, Firefox and Safari, on a computer and on a phone. The command downloads the test browsers and builds the site first. |
+| `npm run lighthouse` | Speed, accessibility, best practices and SEO of the built site, on a phone and on a computer |
 | `npm run captures` | Takes the pictures of this page again |
 
-[CI](.github/workflows/ci.yml) runs types, lint, tests and build on each push.
+On each pull request and on each push to `main`, [CI](.github/workflows/ci.yml) runs all of this on Linux: the unit tests on Node.js 22, 24 and 26, the screens on Chromium, Firefox and Safari, and Lighthouse. [Security](.github/workflows/security.yml) looks for flaws in the code, in the packages and in the workflows themselves. Both run again every week.
 
 ```
 dev.cmd              checks, installs and opens the site
