@@ -17,7 +17,7 @@ for (const { como, enviar } of ENVIOS) {
     const espera = new Promise<void>((resolve) => {
       soltar = resolve
     })
-    await page.route("**/_next/static/chunks/*.js", async (route) => {
+    await page.route("**/_next/static/**/*.js*", async (route) => {
       await espera
       await route.continue()
     })
@@ -39,7 +39,7 @@ test.describe("com a internet caída", () => {
     await page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { saveData: true } }))
     await gerador.abrir()
     await expect(page.getByRole("region", { name: /Notifications|Aviso/ })).toBeAttached()
-    await page.route("**/_next/static/chunks/*.js", (route) => route.abort())
+    await page.route("**/_next/static/**/*.js*", (route) => route.abort())
     await gerador.botao("Histórico").click()
     await expect(gerador.aviso("Não deu para abrir")).toBeVisible()
   })
@@ -52,7 +52,7 @@ test.describe("com a internet caída", () => {
     })
     await page.addInitScript(() => Object.assign(window, { requestIdleCallback: () => 0 }))
     await gerador.abrir()
-    await page.route("**/_next/static/chunks/*.js", (route) => (caiu ? route.abort() : route.continue()))
+    await page.route("**/_next/static/**/*.js*", (route) => (caiu ? route.abort() : route.continue()))
     await gerador.botao("Histórico").click()
     await expect.poll(() => Date.now() - ultimaFalha).toBeGreaterThan(500)
     caiu = false

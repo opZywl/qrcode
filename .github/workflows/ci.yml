@@ -104,7 +104,9 @@ jobs:
       - name: Set up the project
         uses: $/.github/actions/preparar
 
-      - name: Build
+      - name: Build with the file layout of Vercel
+        env:
+          NEXT_ADAPTER_PATH: ${{ github.workspace }}/tests/e2e/formato-vercel.mjs
         run: npm run build
 
       - name: Keep the site for the next jobs
