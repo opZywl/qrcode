@@ -14,6 +14,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: ci,
   retries: ci ? 1 : 0,
+  maxFailures: ci ? 10 : 0,
   workers: 2,
   timeout: 30_000,
   expect: { timeout: 8_000 },
@@ -43,5 +44,13 @@ export default defineConfig({
     { name: "android", grep: everywhere, use: { ...devices["Pixel 7"] } },
     { name: "iphone", grep: everywhere, use: { ...devices["iPhone 15"] } },
   ],
-  webServer: external ? undefined : { command: `npm run start -- --port ${port}`, url: baseURL, reuseExistingServer: !ci, timeout: 60_000 },
+  webServer: external
+    ? undefined
+    : {
+        command: `npm run start -- --port ${port}`,
+        url: baseURL,
+        env: { DISCORD_WEBHOOK_URL: "off" },
+        reuseExistingServer: !ci,
+        timeout: 60_000,
+      },
 })

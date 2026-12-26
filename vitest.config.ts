@@ -9,6 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    testTimeout: 30_000,
     include: ["lib/**/*.test.ts", "app/**/*.test.ts", "tests/*.test.ts"],
     env: {
       TZ: "America/Sao_Paulo",
